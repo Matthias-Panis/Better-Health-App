@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="app_name">Better Health</string>
+  <!-- Icon background where the system has no theme colors (below Android 12): teal. -->
+  <color name="icon_background">#0D7680</color>
+</resources>

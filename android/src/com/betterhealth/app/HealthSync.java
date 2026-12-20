@@ -1,0 +1,612 @@
+package com.betterhealth.app;
+
+import android.app.Activity;
+import android.content.pm.PackageManager;
+import android.health.connect.AggregateRecordsGroupedByPeriodResponse;
+import android.health.connect.AggregateRecordsRequest;
+import android.health.connect.AggregateRecordsResponse;
+import android.health.connect.HealthConnectException;
+import android.health.connect.HealthConnectManager;
+import android.health.connect.LocalTimeRangeFilter;
+import android.health.connect.ReadRecordsRequestUsingFilters;
+import android.health.connect.ReadRecordsResponse;
+import android.health.connect.TimeInstantRangeFilter;
+import android.health.connect.datatypes.AggregationType;
+import android.health.connect.datatypes.DistanceRecord;
+import android.health.connect.datatypes.ExerciseSessionRecord;
+import android.health.connect.datatypes.HeartRateRecord;
+import android.health.connect.datatypes.NutritionRecord;
+import android.health.connect.datatypes.Record;
+import android.health.connect.datatypes.SleepSessionRecord;
+import android.health.connect.datatypes.SpeedRecord;
+import android.health.connect.datatypes.StepsRecord;
+import android.health.connect.datatypes.TotalCaloriesBurnedRecord;
+import android.health.connect.datatypes.Vo2MaxRecord;
+import android.health.connect.datatypes.units.Energy;
+import android.health.connect.datatypes.units.Length;
+import android.health.connect.datatypes.units.Mass;
+import android.os.OutcomeReceiver;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.Period;
+import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeSet;
+import java.util.concurrent.Executor;
+
+/**
+ * Reads from Health Connect (Android 14+, part of the system). Only create when SDK_INT >= 34.
+ * Everything is read-only. Each sync runs its steps one after another and hands the page one
+ * JSON object; a step that fails (say, a permission that was not granted) is reported in
+ * "errors" and the rest carries on.
+ */
+final class HealthSync {
+    static final String P = "android.permission.health.";
+    static final String HISTORY = P + "READ_HEALTH_DATA_HISTORY";
+    static final String[] READ = {
+            P + "READ_STEPS", P + "READ_NUTRITION", P + "READ_SLEEP", P + "READ_EXERCISE",
+            P + "READ_HEART_RATE", P + "READ_DISTANCE", P + "READ_SPEED",
+            P + "READ_TOTAL_CALORIES_BURNED", P + "READ_ACTIVE_CALORIES_BURNED", P + "READ_VO2_MAX",
+    };
+
+    interface Js { void call(String script); }
+    interface Done<T> { void ok(T value); void fail(String msg); }
+
+    private final Activity act;
+    private final Js js;
+    private final HealthConnectManager hcm;
+    private final Executor exec;
+
+    HealthSync(Activity act, Js js) {
+        this.act = act;
+        this.js = js;
+        this.hcm = act.getSystemService(HealthConnectManager.class);
+        this.exec = act.getMainExecutor();
+    }
+
+    boolean available() { return hcm != null; }
+
+    private boolean granted(String perm) { return act.checkSelfPermission(perm) == PackageManager.PERMISSION_GRANTED; }
+
+    boolean historySupported() {
+        try {
+            act.getPackageManager().getPermissionInfo(HISTORY, 0);
+            return true;
+        } catch (PackageManager.NameNotFoundException e) {
+            return false;
+        }
+    }
+
+    /** {"steps":true,...,"history":"granted"|"denied"|"unsupported"} */
+    String permissionsJson() {
+        try {
+            JSONObject o = new JSONObject();
+            for (String p : READ) o.put(p.substring(P.length() + 5).toLowerCase(), granted(p));
+            o.put("history", !historySupported() ? "unsupported" : granted(HISTORY) ? "granted" : "denied");
+            return o.toString();
+        } catch (Exception e) {
+            return "{}";
+        }
+    }
+
+    boolean anyGranted() {
+        for (String p : READ) if (granted(p)) return true;
+        return false;
+    }
+
+    String[] permissionsToRequest() {
+        List<String> l = new ArrayList<>();
+        for (String p : READ) l.add(p);
+        if (historySupported()) l.add(HISTORY);
+        return l.toArray(new String[0]);
+    }
+
+    // ---------------------------------------------------------------- sync
+
+    /** Everything changed since `sinceMs` (days are whole local days), delivered to window.onHealthData. */
+    void sync(final long sinceMs) {
+        if (!available()) return;
+        final JSONObject out = new JSONObject();
+        final JSONArray errors = new JSONArray();
+        final ZoneId zone = ZoneId.systemDefault();
+        final LocalDate fromDay = Instant.ofEpochMilli(sinceMs).atZone(zone).toLocalDate();
+        final Instant from = fromDay.atStartOfDay(zone).toInstant();
+        try {
+            out.put("since", from.toEpochMilli());
+            out.put("errors", errors);
+        } catch (Exception ignored) { }
+
+        final List<Runnable> steps = new ArrayList<>();
+        final int[] next = {0};
+        final Runnable advance = new Runnable() {
+            @Override public void run() {
+                if (next[0] < steps.size()) steps.get(next[0]++).run();
+                else js.call("window.onHealthData && window.onHealthData(" + out.toString() + ")");
+            }
+        };
+
+        steps.add(() -> dailySteps(fromDay, zone, collect(out, "steps", errors, advance)));
+        steps.add(() -> hourlySteps(zone, collect(out, "hourly", errors, advance)));
+        steps.add(() -> nutrition(fromDay, zone, collect(out, "nutrition", errors, advance)));
+        steps.add(() -> sleep(from, collect(out, "sleep", errors, advance)));
+        steps.add(() -> exercise(from, collect(out, "exercise", errors, advance)));
+        steps.add(() -> vo2(from, collect(out, "vo2", errors, advance)));
+        advance.run();
+    }
+
+    private static <T> Done<T> collect(final JSONObject out, final String key, final JSONArray errors, final Runnable next) {
+        return new Done<T>() {
+            @Override public void ok(T value) {
+                try { out.put(key, value); } catch (Exception ignored) { }
+                next.run();
+            }
+
+            @Override public void fail(String msg) {
+                errors.put(key + ": " + msg);
+                next.run();
+            }
+        };
+    }
+
+    // ---------------------------------------------------------------- steps
+
+    /** Steps per local day. The aggregate removes double counting between phone and watch. */
+    private void dailySteps(LocalDate fromDay, ZoneId zone, final Done<JSONArray> done) {
+        LocalTimeRangeFilter range = new LocalTimeRangeFilter.Builder()
+                .setStartTime(fromDay.atStartOfDay())
+                .setEndTime(LocalDate.now(zone).plusDays(1).atStartOfDay())
+                .build();
+        AggregateRecordsRequest<Long> req = new AggregateRecordsRequest.Builder<Long>(range)
+                .addAggregationType(StepsRecord.STEPS_COUNT_TOTAL).build();
+        hcm.aggregateGroupByPeriod(req, Period.ofDays(1), exec,
+                new OutcomeReceiver<List<AggregateRecordsGroupedByPeriodResponse<Long>>, HealthConnectException>() {
+                    @Override public void onResult(List<AggregateRecordsGroupedByPeriodResponse<Long>> res) {
+                        JSONArray a = new JSONArray();
+                        try {
+                            for (AggregateRecordsGroupedByPeriodResponse<Long> r : res) {
+                                Long v = r.get(StepsRecord.STEPS_COUNT_TOTAL);
+                                if (v == null) continue;
+                                a.put(new JSONObject().put("date", r.getStartTime().toLocalDate().toString()).put("value", v));
+                            }
+                        } catch (Exception e) { done.fail(e.toString()); return; }
+                        done.ok(a);
+                    }
+
+                    @Override public void onError(HealthConnectException e) { done.fail(e.getMessage()); }
+                });
+    }
+
+    /**
+     * Steps per hour for the last 35 days (today included): [{t, value}].
+     * Health Connect's own per-hour totals cannot be used: Samsung Health writes one record per
+     * day, which Health Connect then spreads evenly over the hours. So this reads the raw records,
+     * keeps only short ones (up to 2 hours, such as the phone's own step counter writes), and per
+     * day uses the app with the most steps in short records, so two apps are never added up.
+     */
+    private void hourlySteps(final ZoneId zone, final Done<JSONArray> done) {
+        Instant from = LocalDate.now(zone).minusDays(34).atStartOfDay(zone).toInstant();
+        readAll(StepsRecord.class, from, Instant.now(), new Done<List<StepsRecord>>() {
+            @Override public void ok(List<StepsRecord> list) {
+                // origin -> hour start (ms) -> steps
+                Map<String, Map<Long, Double>> byOrigin = new HashMap<>();
+                for (StepsRecord r : list) {
+                    long s0 = r.getStartTime().toEpochMilli(), s1 = r.getEndTime().toEpochMilli();
+                    if (s1 <= s0 || s1 - s0 > 2 * 3600_000L) continue;
+                    String origin = r.getMetadata().getDataOrigin().getPackageName();
+                    Map<Long, Double> hours = byOrigin.get(origin);
+                    if (hours == null) byOrigin.put(origin, hours = new HashMap<>());
+                    spreadOverHours(s0, s1, r.getCount(), zone, hours);
+                }
+                done.ok(bestOriginPerDay(byOrigin, zone));
+            }
+
+            @Override public void fail(String msg) { done.fail(msg); }
+        });
+    }
+
+    /** Adds `count` steps over [s0, s1) to the hours it covers, in proportion to the time in each. */
+    private static void spreadOverHours(long s0, long s1, long count, ZoneId zone, Map<Long, Double> hours) {
+        long t = s0;
+        while (t < s1) {
+            long hourStart = Instant.ofEpochMilli(t).atZone(zone).withMinute(0).withSecond(0).withNano(0).toInstant().toEpochMilli();
+            long hourEnd = Math.min(s1, hourStart + 3600_000L);
+            double part = count * (double) (hourEnd - t) / (s1 - s0);
+            Double cur = hours.get(hourStart);
+            hours.put(hourStart, (cur == null ? 0 : cur) + part);
+            t = hourEnd;
+        }
+    }
+
+    /** Per local day, the hours of the app with the most steps that day. */
+    private static JSONArray bestOriginPerDay(Map<String, Map<Long, Double>> byOrigin, ZoneId zone) {
+        Map<LocalDate, String> best = new HashMap<>();
+        Map<LocalDate, Double> bestTotal = new HashMap<>();
+        for (Map.Entry<String, Map<Long, Double>> o : byOrigin.entrySet()) {
+            Map<LocalDate, Double> totals = new HashMap<>();
+            for (Map.Entry<Long, Double> h : o.getValue().entrySet()) {
+                LocalDate day = Instant.ofEpochMilli(h.getKey()).atZone(zone).toLocalDate();
+                Double cur = totals.get(day);
+                totals.put(day, (cur == null ? 0 : cur) + h.getValue());
+            }
+            for (Map.Entry<LocalDate, Double> d : totals.entrySet()) {
+                Double cur = bestTotal.get(d.getKey());
+                if (cur == null || d.getValue() > cur) { bestTotal.put(d.getKey(), d.getValue()); best.put(d.getKey(), o.getKey()); }
+            }
+        }
+        java.util.TreeMap<Long, Double> out = new java.util.TreeMap<>();
+        for (Map.Entry<String, Map<Long, Double>> o : byOrigin.entrySet()) {
+            for (Map.Entry<Long, Double> h : o.getValue().entrySet()) {
+                LocalDate day = Instant.ofEpochMilli(h.getKey()).atZone(zone).toLocalDate();
+                if (o.getKey().equals(best.get(day))) out.put(h.getKey(), h.getValue());
+            }
+        }
+        JSONArray a = new JSONArray();
+        try {
+            for (Map.Entry<Long, Double> h : out.entrySet()) a.put(new JSONObject().put("t", h.getKey()).put("value", Math.round(h.getValue())));
+        } catch (Exception ignored) { }
+        return a;
+    }
+
+    // ---------------------------------------------------------------- nutrition
+
+    /** Per local day: kcal, protein, carbs, fat (g) and which apps wrote them. Two requests: energy and mass. */
+    private void nutrition(final LocalDate fromDay, final ZoneId zone, final Done<JSONArray> done) {
+        final LocalTimeRangeFilter range = new LocalTimeRangeFilter.Builder()
+                .setStartTime(fromDay.atStartOfDay())
+                .setEndTime(LocalDate.now(zone).plusDays(1).atStartOfDay())
+                .build();
+        final Map<String, JSONObject> days = new HashMap<>();
+        AggregateRecordsRequest<Energy> kcalReq = new AggregateRecordsRequest.Builder<Energy>(range)
+                .addAggregationType(NutritionRecord.ENERGY_TOTAL).build();
+        hcm.aggregateGroupByPeriod(kcalReq, Period.ofDays(1), exec,
+                new OutcomeReceiver<List<AggregateRecordsGroupedByPeriodResponse<Energy>>, HealthConnectException>() {
+                    @Override public void onResult(List<AggregateRecordsGroupedByPeriodResponse<Energy>> res) {
+                        try {
+                            for (AggregateRecordsGroupedByPeriodResponse<Energy> r : res) {
+                                Energy e = r.get(NutritionRecord.ENERGY_TOTAL);
+                                if (e == null) continue;
+                                JSONObject d = day(days, r.getStartTime());
+                                d.put("kcal", e.getInCalories() / 1000.0);
+                                d.put("origins", origins(r.getDataOrigins(NutritionRecord.ENERGY_TOTAL)));
+                            }
+                        } catch (Exception e) { done.fail(e.toString()); return; }
+                        lastUpdate(zone, days, new Runnable() { @Override public void run() { macros(range, days, done); } });
+                    }
+
+                    @Override public void onError(HealthConnectException e) { done.fail(e.getMessage()); }
+                });
+    }
+
+    /**
+     * When today's nutrition was last written ("updated", epoch ms). Apps such as MacroFactor
+     * write in batches, so food logged since then is not in Health Connect yet.
+     */
+    private void lastUpdate(final ZoneId zone, final Map<String, JSONObject> days, final Runnable next) {
+        final LocalDate today = LocalDate.now(zone);
+        readAll(NutritionRecord.class, today.atStartOfDay(zone).toInstant(), Instant.now().plusSeconds(86400), new Done<List<NutritionRecord>>() {
+            @Override public void ok(List<NutritionRecord> list) {
+                long latest = 0;
+                for (NutritionRecord r : list) latest = Math.max(latest, r.getMetadata().getLastModifiedTime().toEpochMilli());
+                try { if (latest > 0 && days.containsKey(today.toString())) days.get(today.toString()).put("updated", latest); } catch (Exception ignored) { }
+                next.run();
+            }
+            @Override public void fail(String msg) { next.run(); }
+        });
+    }
+
+    private void macros(LocalTimeRangeFilter range, final Map<String, JSONObject> days, final Done<JSONArray> done) {
+        final AggregationType<Mass> protein = NutritionRecord.PROTEIN_TOTAL;
+        final AggregationType<Mass> carbs = NutritionRecord.TOTAL_CARBOHYDRATE_TOTAL;
+        final AggregationType<Mass> fat = NutritionRecord.TOTAL_FAT_TOTAL;
+        final AggregationType<Mass> fiber = NutritionRecord.DIETARY_FIBER_TOTAL;
+        AggregateRecordsRequest<Mass> req = new AggregateRecordsRequest.Builder<Mass>(range)
+                .addAggregationType(protein).addAggregationType(carbs).addAggregationType(fat).addAggregationType(fiber).build();
+        hcm.aggregateGroupByPeriod(req, Period.ofDays(1), exec,
+                new OutcomeReceiver<List<AggregateRecordsGroupedByPeriodResponse<Mass>>, HealthConnectException>() {
+                    @Override public void onResult(List<AggregateRecordsGroupedByPeriodResponse<Mass>> res) {
+                        JSONArray a = new JSONArray();
+                        try {
+                            for (AggregateRecordsGroupedByPeriodResponse<Mass> r : res) {
+                                Mass p = r.get(protein), c = r.get(carbs), f = r.get(fat), fi = r.get(fiber);
+                                if (p == null && c == null && f == null && !days.containsKey(r.getStartTime().toLocalDate().toString())) continue;
+                                JSONObject d = day(days, r.getStartTime());
+                                if (p != null) d.put("protein", p.getInGrams());
+                                if (c != null) d.put("carbs", c.getInGrams());
+                                if (f != null) d.put("fat", f.getInGrams());
+                                if (fi != null) d.put("fiber", fi.getInGrams());
+                            }
+                            for (String k : new TreeSet<>(days.keySet())) a.put(days.get(k));
+                        } catch (Exception e) { done.fail(e.toString()); return; }
+                        done.ok(a);
+                    }
+
+                    @Override public void onError(HealthConnectException e) { done.fail(e.getMessage()); }
+                });
+    }
+
+    private static JSONObject day(Map<String, JSONObject> days, LocalDateTime start) throws Exception {
+        String key = start.toLocalDate().toString();
+        JSONObject d = days.get(key);
+        if (d == null) {
+            d = new JSONObject().put("date", key);
+            days.put(key, d);
+        }
+        return d;
+    }
+
+    private static JSONArray origins(java.util.Set<android.health.connect.datatypes.DataOrigin> set) {
+        JSONArray a = new JSONArray();
+        if (set != null) for (android.health.connect.datatypes.DataOrigin o : set) a.put(o.getPackageName());
+        return a;
+    }
+
+    // ---------------------------------------------------------------- sleep
+
+    private void sleep(Instant from, final Done<JSONArray> done) {
+        readAll(SleepSessionRecord.class, from, Instant.now().plusSeconds(86400), new Done<List<SleepSessionRecord>>() {
+            @Override public void ok(List<SleepSessionRecord> list) {
+                JSONArray a = new JSONArray();
+                try {
+                    for (SleepSessionRecord r : list) {
+                        JSONArray st = new JSONArray();
+                        for (SleepSessionRecord.Stage s : r.getStages()) {
+                            st.put(new JSONObject().put("start", s.getStartTime().toEpochMilli())
+                                    .put("end", s.getEndTime().toEpochMilli()).put("type", s.getType()));
+                        }
+                        a.put(new JSONObject().put("id", r.getMetadata().getId())
+                                .put("start", r.getStartTime().toEpochMilli()).put("end", r.getEndTime().toEpochMilli())
+                                .put("origin", r.getMetadata().getDataOrigin().getPackageName()).put("stages", st));
+                    }
+                } catch (Exception e) { done.fail(e.toString()); return; }
+                done.ok(a);
+            }
+
+            @Override public void fail(String msg) { done.fail(msg); }
+        });
+    }
+
+    // ---------------------------------------------------------------- exercise
+
+    /** Sessions with distance, calories and heart rate (one aggregate per session, one after another). */
+    private void exercise(Instant from, final Done<JSONArray> done) {
+        readAll(ExerciseSessionRecord.class, from, Instant.now().plusSeconds(86400), new Done<List<ExerciseSessionRecord>>() {
+            @Override public void ok(final List<ExerciseSessionRecord> list) {
+                final JSONArray a = new JSONArray();
+                final int[] i = {0};
+                final Runnable[] nextOne = new Runnable[1];
+                nextOne[0] = new Runnable() {
+                    @Override public void run() {
+                        if (i[0] >= list.size()) { done.ok(a); return; }
+                        final ExerciseSessionRecord r = list.get(i[0]++);
+                        final JSONObject o = new JSONObject();
+                        try {
+                            o.put("id", r.getMetadata().getId()).put("type", r.getExerciseType())
+                                    .put("title", r.getTitle() == null ? JSONObject.NULL : r.getTitle().toString())
+                                    .put("start", r.getStartTime().toEpochMilli()).put("end", r.getEndTime().toEpochMilli())
+                                    .put("origin", r.getMetadata().getDataOrigin().getPackageName());
+                        } catch (Exception e) { /* keep what we have */ }
+                        a.put(o);
+                        sessionTotals(r.getStartTime(), r.getEndTime(), o, nextOne[0]);
+                    }
+                };
+                nextOne[0].run();
+            }
+
+            @Override public void fail(String msg) { done.fail(msg); }
+        });
+    }
+
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private void sessionTotals(Instant start, Instant end, final JSONObject o, final Runnable next) {
+        TimeInstantRangeFilter range = new TimeInstantRangeFilter.Builder().setStartTime(start).setEndTime(end).build();
+        AggregateRecordsRequest.Builder b = new AggregateRecordsRequest.Builder(range);
+        b.addAggregationType(DistanceRecord.DISTANCE_TOTAL);
+        b.addAggregationType(TotalCaloriesBurnedRecord.ENERGY_TOTAL);
+        b.addAggregationType(HeartRateRecord.BPM_AVG);
+        b.addAggregationType(HeartRateRecord.BPM_MAX);
+        // Mixed value types (Length, Energy, Long) in one request: the generic type cannot express that.
+        OutcomeReceiver receiver = new OutcomeReceiver<AggregateRecordsResponse, HealthConnectException>() {
+            @Override public void onResult(AggregateRecordsResponse r) {
+                try {
+                    Object d = r.get(DistanceRecord.DISTANCE_TOTAL);
+                    if (d != null) o.put("distance", ((Length) d).getInMeters());
+                    Object k = r.get(TotalCaloriesBurnedRecord.ENERGY_TOTAL);
+                    if (k != null) o.put("kcal", ((Energy) k).getInCalories() / 1000.0);
+                    Object h = r.get(HeartRateRecord.BPM_AVG);
+                    if (h != null) o.put("avgHr", h);
+                    Object m = r.get(HeartRateRecord.BPM_MAX);
+                    if (m != null) o.put("maxHr", m);
+                } catch (Exception e) { /* totals are optional */ }
+                next.run();
+            }
+
+            @Override public void onError(HealthConnectException e) {
+                try { o.put("totalsError", e.getMessage()); } catch (Exception ignored) { }
+                next.run();
+            }
+        };
+        hcm.aggregate((AggregateRecordsRequest) b.build(), exec, receiver);
+    }
+
+    /** Samples for one session, read when its page opens: speed, heart rate and distance records. */
+    void sessionDetail(final String id, long startMs, long endMs) {
+        final Instant start = Instant.ofEpochMilli(startMs), end = Instant.ofEpochMilli(endMs);
+        final JSONObject out = new JSONObject();
+        final JSONArray errors = new JSONArray();
+        try { out.put("id", id).put("errors", errors); } catch (Exception ignored) { }
+        readAll(SpeedRecord.class, start, end, new Done<List<SpeedRecord>>() {
+            @Override public void ok(List<SpeedRecord> list) {
+                JSONArray a = new JSONArray();
+                try {
+                    for (SpeedRecord r : list)
+                        for (SpeedRecord.SpeedRecordSample s : r.getSamples())
+                            a.put(new JSONArray().put(s.getTime().toEpochMilli()).put(s.getSpeed().getInMetersPerSecond()));
+                    out.put("speed", a);
+                } catch (Exception e) { errors.put("speed: " + e); }
+                heart();
+            }
+
+            @Override public void fail(String msg) { errors.put("speed: " + msg); heart(); }
+
+            void heart() {
+                readAll(HeartRateRecord.class, start, end, new Done<List<HeartRateRecord>>() {
+                    @Override public void ok(List<HeartRateRecord> list) {
+                        JSONArray a = new JSONArray();
+                        try {
+                            for (HeartRateRecord r : list)
+                                for (HeartRateRecord.HeartRateSample s : r.getSamples())
+                                    a.put(new JSONArray().put(s.getTime().toEpochMilli()).put(s.getBeatsPerMinute()));
+                            out.put("hr", a);
+                        } catch (Exception e) { errors.put("hr: " + e); }
+                        distance();
+                    }
+
+                    @Override public void fail(String msg) { errors.put("hr: " + msg); distance(); }
+                });
+            }
+
+            void distance() {
+                readAll(DistanceRecord.class, start, end, new Done<List<DistanceRecord>>() {
+                    @Override public void ok(List<DistanceRecord> list) {
+                        JSONArray a = new JSONArray();
+                        try {
+                            for (DistanceRecord r : list)
+                                a.put(new JSONArray().put(r.getStartTime().toEpochMilli()).put(r.getEndTime().toEpochMilli())
+                                        .put(r.getDistance().getInMeters()));
+                            out.put("dist", a);
+                        } catch (Exception e) { errors.put("dist: " + e); }
+                        deliver();
+                    }
+
+                    @Override public void fail(String msg) { errors.put("dist: " + msg); deliver(); }
+                });
+            }
+
+            void deliver() { js.call("window.onSessionDetail && window.onSessionDetail(" + out.toString() + ")"); }
+        });
+    }
+
+    // ---------------------------------------------------------------- VO2 max
+
+    private void vo2(Instant from, final Done<JSONArray> done) {
+        readAll(Vo2MaxRecord.class, from, Instant.now().plusSeconds(86400), new Done<List<Vo2MaxRecord>>() {
+            @Override public void ok(List<Vo2MaxRecord> list) {
+                JSONArray a = new JSONArray();
+                try {
+                    for (Vo2MaxRecord r : list)
+                        a.put(new JSONObject().put("t", r.getTime().toEpochMilli()).put("value", r.getVo2MillilitersPerMinuteKilogram()));
+                } catch (Exception e) { done.fail(e.toString()); return; }
+                done.ok(a);
+            }
+
+            @Override public void fail(String msg) { done.fail(msg); }
+        });
+    }
+
+    // ---------------------------------------------------------------- data check
+
+    /**
+     * What is actually in Health Connect over the last 30 days, per record type: how many records,
+     * from which apps, and for samples how many per record. Shown on the Data check page.
+     */
+    void probe() {
+        final Instant from = Instant.now().minus(Duration.ofDays(30)), to = Instant.now();
+        final JSONObject out = new JSONObject();
+        final List<Class<? extends Record>> types = new ArrayList<>();
+        types.add(StepsRecord.class);
+        types.add(NutritionRecord.class);
+        types.add(SleepSessionRecord.class);
+        types.add(ExerciseSessionRecord.class);
+        types.add(DistanceRecord.class);
+        types.add(SpeedRecord.class);
+        types.add(HeartRateRecord.class);
+        types.add(TotalCaloriesBurnedRecord.class);
+        types.add(Vo2MaxRecord.class);
+        final int[] i = {0};
+        final Runnable[] next = new Runnable[1];
+        next[0] = new Runnable() {
+            @Override public void run() {
+                if (i[0] >= types.size()) {
+                    js.call("window.onProbe && window.onProbe(" + out.toString() + ")");
+                    return;
+                }
+                final Class<? extends Record> c = types.get(i[0]++);
+                probeType(c, from, to, out, next[0]);
+            }
+        };
+        next[0].run();
+    }
+
+    private <T extends Record> void probeType(final Class<T> c, Instant from, Instant to, final JSONObject out, final Runnable next) {
+        readAll(c, from, to, new Done<List<T>>() {
+            @Override public void ok(List<T> list) {
+                try {
+                    JSONObject o = new JSONObject();
+                    Map<String, Integer> origins = new HashMap<>();
+                    long samples = 0, spanMs = 0;
+                    int withRoute = 0;
+                    for (T r : list) {
+                        if (r instanceof ExerciseSessionRecord && ((ExerciseSessionRecord) r).hasRoute()) withRoute++;
+                        String pkg = r.getMetadata().getDataOrigin().getPackageName();
+                        Integer n = origins.get(pkg);
+                        origins.put(pkg, n == null ? 1 : n + 1);
+                        if (r instanceof SpeedRecord) samples += ((SpeedRecord) r).getSamples().size();
+                        if (r instanceof HeartRateRecord) samples += ((HeartRateRecord) r).getSamples().size();
+                        if (r instanceof android.health.connect.datatypes.IntervalRecord) {
+                            android.health.connect.datatypes.IntervalRecord ir = (android.health.connect.datatypes.IntervalRecord) r;
+                            spanMs += ir.getEndTime().toEpochMilli() - ir.getStartTime().toEpochMilli();
+                        }
+                    }
+                    o.put("count", list.size());
+                    o.put("origins", new JSONObject((Map) origins));
+                    if (samples > 0) o.put("samples", samples);
+                    if (c == ExerciseSessionRecord.class) o.put("withRoute", withRoute);
+                    if (spanMs > 0 && !list.isEmpty()) o.put("avgSpanS", spanMs / 1000 / list.size());
+                    out.put(c.getSimpleName(), o);
+                } catch (Exception e) {
+                    try { out.put(c.getSimpleName(), new JSONObject().put("error", e.toString())); } catch (Exception ignored) { }
+                }
+                next.run();
+            }
+
+            @Override public void fail(String msg) {
+                try { out.put(c.getSimpleName(), new JSONObject().put("error", msg)); } catch (Exception ignored) { }
+                next.run();
+            }
+        });
+    }
+
+    // ---------------------------------------------------------------- reading
+
+    /** All records of a type in [from, to), page by page (at most 50,000). */
+    private <T extends Record> void readAll(final Class<T> c, final Instant from, final Instant to, final Done<List<T>> done) {
+        readPage(c, from, to, -1, new ArrayList<T>(), done);
+    }
+
+    private <T extends Record> void readPage(final Class<T> c, final Instant from, final Instant to, long token,
+                                             final List<T> acc, final Done<List<T>> done) {
+        TimeInstantRangeFilter range = new TimeInstantRangeFilter.Builder().setStartTime(from).setEndTime(to).build();
+        ReadRecordsRequestUsingFilters.Builder<T> b = new ReadRecordsRequestUsingFilters.Builder<T>(c)
+                .setTimeRangeFilter(range).setPageSize(5000);
+        if (token != -1) b.setPageToken(token);
+        hcm.readRecords(b.build(), exec, new OutcomeReceiver<ReadRecordsResponse<T>, HealthConnectException>() {
+            @Override public void onResult(ReadRecordsResponse<T> res) {
+                acc.addAll(res.getRecords());
+                long next = res.getNextPageToken();
+                if (next != -1 && acc.size() < 50000) readPage(c, from, to, next, acc, done);
+                else done.ok(acc);
+            }
+
+            @Override public void onError(HealthConnectException e) { done.fail(e.getMessage()); }
+        });
+    }
+}

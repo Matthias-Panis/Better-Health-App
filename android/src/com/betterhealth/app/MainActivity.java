@@ -1,0 +1,342 @@
+package com.betterhealth.app;
+
+import android.app.Activity;
+import android.content.ActivityNotFoundException;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.res.Configuration;
+import android.database.Cursor;
+import android.graphics.Color;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.provider.OpenableColumns;
+import android.view.View;
+import android.webkit.JavascriptInterface;
+import android.util.Log;
+import android.webkit.ConsoleMessage;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+
+public class MainActivity extends Activity {
+    private static final int REQ_HEALTH = 42;
+    private static final int MAX_SHARED = 20 * 1024 * 1024;
+    private WebView web;
+    private HealthSync health; // null below Android 14
+    private boolean pageReady = false;
+    private String pendingShare; // a shared file waiting for the page: JSON {name, mime, text}
+
+    @Override
+    protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        applySystemBars();
+        TileProxy.installCache(this);
+        if (Build.VERSION.SDK_INT >= 34) {
+            health = new HealthSync(this, new HealthSync.Js() {
+                @Override public void call(String script) { runJs(script); }
+            });
+        }
+        web = createWebView();
+        setContentView(web);
+        web.loadUrl("file:///android_asset/index.html");
+        handleShared(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleShared(intent);
+    }
+
+    // ---------------------------------------------------------------- shared GPX files
+
+    private void handleShared(final Intent intent) {
+        if (intent == null) return;
+        String a = intent.getAction();
+        if (!Intent.ACTION_SEND.equals(a) && !Intent.ACTION_VIEW.equals(a) && !Intent.ACTION_SEND_MULTIPLE.equals(a)) return;
+        logShare(intent);
+        new Thread(new Runnable() {
+            @Override public void run() {
+                String json = readShared(intent);
+                if (json != null) deliverShare(json);
+            }
+        }).start();
+    }
+
+    /** Writes what another app shared to logcat (tag BetterHealth), to see how apps label files. */
+    private void logShare(Intent i) {
+        StringBuilder b = new StringBuilder("share action=" + i.getAction() + " type=" + i.getType() + " data=" + i.getData());
+        if (i.getExtras() != null) b.append(" extras=").append(i.getExtras().keySet());
+        if (i.getClipData() != null) {
+            for (int k = 0; k < i.getClipData().getItemCount(); k++) {
+                Uri u = i.getClipData().getItemAt(k).getUri();
+                b.append(" item").append(k).append("=").append(u);
+                if (u != null) b.append(" (").append(getContentResolver().getType(u)).append(", ").append(displayName(u)).append(")");
+            }
+        }
+        Log.i("BetterHealth", b.toString());
+    }
+
+    /** {name, mime, text} of the shared file or text; null when nothing could be read. */
+    private String readShared(Intent i) {
+        try {
+            Uri uri = Intent.ACTION_VIEW.equals(i.getAction()) ? i.getData() : sharedUri(i);
+            JSONObject o = new JSONObject();
+            o.put("mime", i.getType() == null ? JSONObject.NULL : i.getType());
+            if (uri != null) {
+                o.put("name", displayName(uri));
+                try (InputStream in = getContentResolver().openInputStream(uri)) {
+                    if (in == null) return null;
+                    o.put("text", readAll(in));
+                }
+            } else {
+                CharSequence text = i.getCharSequenceExtra(Intent.EXTRA_TEXT);
+                if (text == null) return null;
+                o.put("name", JSONObject.NULL);
+                o.put("text", text.toString());
+            }
+            return o.toString();
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** The shared file: the GPX one when several files are shared at once, else the first. */
+    private Uri sharedUri(Intent i) {
+        if (Intent.ACTION_SEND.equals(i.getAction())) {
+            Uri u = (Uri) i.getParcelableExtra(Intent.EXTRA_STREAM);
+            if (u != null) return u;
+        }
+        if (i.getClipData() == null) return null;
+        Uri first = null;
+        for (int k = 0; k < i.getClipData().getItemCount(); k++) {
+            Uri u = i.getClipData().getItemAt(k).getUri();
+            if (u == null) continue;
+            if (first == null) first = u;
+            String name = displayName(u);
+            if (name != null && name.toLowerCase().endsWith(".gpx")) return u;
+        }
+        return first;
+    }
+
+    private String displayName(Uri uri) {
+        try (Cursor c = getContentResolver().query(uri, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+            if (c != null && c.moveToFirst()) return c.getString(0);
+        } catch (Exception ignored) { }
+        return uri.getLastPathSegment();
+    }
+
+    private static String readAll(InputStream in) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] buf = new byte[16384];
+        int n;
+        while ((n = in.read(buf)) > 0) {
+            out.write(buf, 0, n);
+            if (out.size() > MAX_SHARED) throw new IOException("too large");
+        }
+        return new String(out.toByteArray(), StandardCharsets.UTF_8);
+    }
+
+    private void deliverShare(final String json) {
+        runOnUiThread(new Runnable() {
+            @Override public void run() {
+                if (pageReady) runJs("window.onShared && window.onShared(" + json + ")");
+                else pendingShare = json;
+            }
+        });
+    }
+
+    // ---------------------------------------------------------------- web view
+
+    private WebView createWebView() {
+        WebView w = new WebView(this);
+        w.setBackgroundColor(Color.TRANSPARENT);
+        WebSettings s = w.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setAllowFileAccess(true);
+        s.setTextZoom(100);
+        w.setWebViewClient(new WebViewClient() {
+            @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest req) {
+                return TileProxy.intercept(req);
+            }
+
+            @Override public void onPageFinished(WebView view, String url) {
+                pageReady = true;
+                if (pendingShare != null) { deliverShare(pendingShare); pendingShare = null; }
+            }
+        });
+        // Page console messages and errors go to logcat (tag BetterHealth), for debugging.
+        w.setWebChromeClient(new WebChromeClient() {
+            @Override public boolean onConsoleMessage(ConsoleMessage m) {
+                Log.i("BetterHealth", m.message() + " (" + m.sourceId() + ":" + m.lineNumber() + ")");
+                return true;
+            }
+        });
+        w.addJavascriptInterface(new Bridge(), "Android");
+        return w;
+    }
+
+    /** Status and navigation bar in the page color, with dark icons on the light background. */
+    private void applySystemBars() {
+        boolean dark = ThemeColors.isDark(this);
+        int bg = dark ? Color.BLACK : Color.parseColor("#F6F3F1");
+        getWindow().setStatusBarColor(bg);
+        getWindow().setNavigationBarColor(bg);
+        int flags = 0;
+        if (!dark) flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+        getWindow().getDecorView().setSystemUiVisibility(flags);
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration config) {
+        super.onConfigurationChanged(config);
+        applySystemBars();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        applySystemBars();
+        if (pageReady) runJs("window.onAppResume && window.onAppResume()");
+    }
+
+    void runJs(final String script) {
+        runOnUiThread(new Runnable() {
+            @Override public void run() { web.evaluateJavascript(script, null); }
+        });
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] perms, int[] results) {
+        if (code != REQ_HEALTH) return;
+        runJs("window.onHealthStatus && window.onHealthStatus()");
+    }
+
+    @Override
+    public void onBackPressed() {
+        web.evaluateJavascript("window.onBack && window.onBack()", new ValueCallback<String>() {
+            @Override public void onReceiveValue(String value) {
+                if (!"true".equals(value)) MainActivity.super.onBackPressed();
+            }
+        });
+    }
+
+    private String appInfoJson() {
+        try {
+            android.content.pm.PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
+            JSONObject o = new JSONObject();
+            o.put("version", pi.versionName);
+            o.put("sdk", Build.VERSION.SDK_INT);
+            o.put("device", Build.MANUFACTURER + " " + Build.MODEL);
+            return o.toString();
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** Larger data (the health cache) lives in a file rather than SharedPreferences. */
+    private File dataFile(String key) {
+        return new File(getFilesDir(), key.replaceAll("[^A-Za-z0-9_-]", "_") + ".json");
+    }
+
+    /** JavaScript interface: calls arrive on a background thread, so UI work is posted to the UI thread. */
+    class Bridge {
+        private final SharedPreferences prefs = getSharedPreferences("data", Context.MODE_PRIVATE);
+
+        @JavascriptInterface public String load(String key) { return prefs.getString(key, null); }
+
+        @JavascriptInterface public void save(String key, String value) { prefs.edit().putString(key, value).apply(); }
+
+        @JavascriptInterface
+        public String loadFile(String key) {
+            File f = dataFile(key);
+            if (!f.isFile()) return null;
+            try (InputStream in = new FileInputStream(f)) { return readAll(in); } catch (IOException e) { return null; }
+        }
+
+        @JavascriptInterface
+        public boolean saveFile(String key, String value) {
+            File f = dataFile(key), tmp = new File(f.getPath() + ".tmp");
+            try (FileOutputStream out = new FileOutputStream(tmp)) {
+                out.write(value.getBytes(StandardCharsets.UTF_8));
+            } catch (IOException e) {
+                return false;
+            }
+            return tmp.renameTo(f);
+        }
+
+        @JavascriptInterface public String appInfo() { return appInfoJson(); }
+
+        @JavascriptInterface public String themeColors() { return ThemeColors.json(MainActivity.this); }
+
+        /** "unsupported" below Android 14, otherwise a JSON object of granted permissions. */
+        @JavascriptInterface
+        public String hcPermissions() {
+            if (health == null || !health.available()) return "unsupported";
+            return health.permissionsJson();
+        }
+
+        @JavascriptInterface
+        public void hcConnect() {
+            if (health == null || !health.available()) return;
+            runOnUiThread(new Runnable() {
+                @Override public void run() { requestPermissions(health.permissionsToRequest(), REQ_HEALTH); }
+            });
+        }
+
+        @JavascriptInterface
+        public void hcOpenSettings() {
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    try {
+                        startActivity(new Intent("android.health.connect.action.HEALTH_HOME_SETTINGS"));
+                    } catch (ActivityNotFoundException e) {
+                        runJs("window.toast && window.toast('Health Connect settings not found')");
+                    }
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void hcSync(final double sinceMs) {
+            if (health == null) return;
+            runOnUiThread(new Runnable() {
+                @Override public void run() { health.sync((long) sinceMs); }
+            });
+        }
+
+        @JavascriptInterface
+        public void hcSession(final String id, final double startMs, final double endMs) {
+            if (health == null) return;
+            runOnUiThread(new Runnable() {
+                @Override public void run() { health.sessionDetail(id, (long) startMs, (long) endMs); }
+            });
+        }
+
+        @JavascriptInterface
+        public void hcProbe() {
+            if (health == null) return;
+            runOnUiThread(new Runnable() {
+                @Override public void run() { health.probe(); }
+            });
+        }
+    }
+}

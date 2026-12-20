@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>Better Health</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="pHome" class="page"></main>
+<main id="pSteps" class="page" hidden></main>
+<main id="pNutrition" class="page" hidden></main>
+<main id="pSleep" class="page" hidden></main>
+<main id="pActivities" class="page" hidden></main>
+<main id="pRun" class="page" hidden></main>
+<main id="pSettings" class="page" hidden></main>
+<main id="pCheck" class="page" hidden></main>
+
+<nav id="tabbar" aria-label="Main">
+  <button class="tab on" data-tab="pHome" aria-label="Home"></button>
+  <button class="tab" data-tab="pActivities" aria-label="Activities"></button>
+  <button class="tab" data-tab="pSleep" aria-label="Sleep"></button>
+  <button class="tab" data-tab="pSteps" aria-label="Steps"></button>
+</nav>
+<div id="toast" role="status"></div>
+
+<script src="engine.js"></script>
+<script src="js/util.js"></script>
+<script src="js/bridge.js"></script>
+<script src="js/sample.js"></script>
+<script src="js/store.js"></script>
+<script src="js/charts.js"></script>
+<script src="js/nav.js"></script>
+<script src="js/home.js"></script>
+<script src="js/steps.js"></script>
+<script src="js/nutrition.js"></script>
+<script src="js/sleep.js"></script>
+<script src="js/activities.js"></script>
+<script src="js/run.js"></script>
+<script src="js/settings.js"></script>
+<script src="js/theme.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,7 @@
+android/build/
+android/assets/engine.js
+*.jks
+*.keystore
+node_modules/
+.claude/launch.json
+android/keystore.pass

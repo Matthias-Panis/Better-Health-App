@@ -1,0 +1,56 @@
+// The connection to the Android app (window.Android, see MainActivity.Bridge). In a browser there is
+// no app: storage falls back to localStorage and Health Connect is replaced by sample data.
+"use strict";
+
+const inApp = typeof window.Android !== "undefined";
+
+const Bridge = {
+  loadText(key) {
+    try { return inApp ? window.Android.loadFile(key) : localStorage.getItem("bh." + key); } catch (e) { return null; }
+  },
+
+  saveText(key, text) {
+    try { if (inApp) window.Android.saveFile(key, text); else localStorage.setItem("bh." + key, text); } catch (e) { /* storage full */ }
+  },
+
+  /** "sample" in a browser, "unsupported" below Android 14, else {steps: true, ..., history: "granted"}. */
+  permissions() {
+    if (!inApp) return "sample";
+    const p = window.Android.hcPermissions();
+    if (p === "unsupported") return p;
+    try { return JSON.parse(p); } catch (e) { return {}; }
+  },
+
+  connect() { if (inApp) window.Android.hcConnect(); },
+
+  openHealthSettings() { if (inApp) window.Android.hcOpenSettings(); },
+
+  /** Asks for data since `sinceMs`; the answer arrives in window.onHealthData. */
+  sync(sinceMs) {
+    if (inApp) window.Android.hcSync(sinceMs);
+    else setTimeout(() => window.onHealthData(Sample.data()), 300);
+  },
+
+  /** Samples for one session; the answer arrives in window.onSessionDetail. */
+  session(id, start, end, sampleSession) {
+    if (inApp) window.Android.hcSession(id, start, end);
+    else setTimeout(() => window.onSessionDetail(Sample.detail({ ...sampleSession, id })), 200);
+  },
+
+  probe() {
+    if (inApp) window.Android.hcProbe();
+    else setTimeout(() => window.onProbe({ note: "Sample data in a browser: no Health Connect here." }), 100);
+  },
+
+  appInfo() {
+    if (!inApp) return { version: "browser preview" };
+    try { return JSON.parse(window.Android.appInfo()); } catch (e) { return {}; }
+  },
+};
+
+/** True when Health Connect access is granted for at least one data type (or sample mode). */
+function isConnected(perms) {
+  if (perms === "sample") return true;
+  if (!perms || typeof perms !== "object") return false;
+  return Object.keys(perms).some((k) => perms[k] === true);
+}
