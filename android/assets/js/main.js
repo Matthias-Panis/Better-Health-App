@@ -16,12 +16,21 @@ function refreshPermissions() { Store.perms = Bridge.permissions(); }
 /** A sync finished. */
 window.onHealthData = function (res) {
   Store.syncing = false;
-  const food = (res.nutrition || []).slice(-3).map((n) => `${n.date} ${Math.round(n.kcal || 0)} kcal${n.updated ? " written " + new Date(n.updated).toLocaleTimeString() : ""} ${JSON.stringify(n.origins || [])}`);
-  console.log(`sync: steps ${(res.steps || []).length} days, heart ${res.heart ? res.heart.length + " days" : "none"}, food ${JSON.stringify(food)}, errors ${JSON.stringify(res.errors || [])}`);
+  console.log(`sync: steps ${(res.steps || []).length} days, heart ${res.heart ? res.heart.length + " days" : "none"}, errors ${JSON.stringify(res.errors || [])}`);
   mergeSync(res);
+  if (!Store.data.stepsHistory && Store.perms !== "sample") Bridge.stepsHistory(res.since);
   if (Store.perms === "sample") attachSampleRoute();
   renderAll();
   if (res.errors && res.errors.length && Store.perms !== "sample") toast("Some data could not be read: see Settings › Data check");
+};
+
+/** All steps from before the synced period (read once): fills in days not known yet. */
+window.onStepsHistory = function (list) {
+  for (const x of list) if (!(x.date in Store.data.steps)) Store.data.steps[x.date] = x.value;
+  Store.data.stepsHistory = true;
+  saveData();
+  console.log(`steps history: ${list.length} days, from ${list.length ? list[0].date : "-"}`);
+  renderAll();
 };
 
 /** The permission dialog closed. */

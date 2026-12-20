@@ -200,6 +200,45 @@ final class HealthSync {
     }
 
     /**
+     * All steps before `untilMs`, per local day, one year at a time (from 2008 on), for Lifetime and
+     * Years. Read once; the answer goes to window.onStepsHistory as [{date, value}].
+     */
+    void stepsHistory(final long untilMs) {
+        if (!available()) return;
+        final ZoneId zone = ZoneId.systemDefault();
+        final LocalDate until = Instant.ofEpochMilli(untilMs).atZone(zone).toLocalDate();
+        final JSONArray all = new JSONArray();
+        historyYear(LocalDate.of(2008, 1, 1), until, zone, all);
+    }
+
+    private void historyYear(final LocalDate from, final LocalDate until, final ZoneId zone, final JSONArray all) {
+        if (!from.isBefore(until)) {
+            js.call("window.onStepsHistory && window.onStepsHistory(" + all.toString() + ")");
+            return;
+        }
+        final LocalDate to = from.plusYears(1).isBefore(until) ? from.plusYears(1) : until;
+        LocalTimeRangeFilter range = new LocalTimeRangeFilter.Builder().setStartTime(from.atStartOfDay()).setEndTime(to.atStartOfDay()).build();
+        AggregateRecordsRequest<Long> req = new AggregateRecordsRequest.Builder<Long>(range).addAggregationType(StepsRecord.STEPS_COUNT_TOTAL).build();
+        hcm.aggregateGroupByPeriod(req, Period.ofDays(1), exec,
+                new OutcomeReceiver<List<AggregateRecordsGroupedByPeriodResponse<Long>>, HealthConnectException>() {
+                    @Override public void onResult(List<AggregateRecordsGroupedByPeriodResponse<Long>> res) {
+                        try {
+                            for (AggregateRecordsGroupedByPeriodResponse<Long> r : res) {
+                                Long v = r.get(StepsRecord.STEPS_COUNT_TOTAL);
+                                if (v != null && v > 0) all.put(new JSONObject().put("date", r.getStartTime().toLocalDate().toString()).put("value", v));
+                            }
+                        } catch (Exception ignored) { }
+                        historyYear(to, until, zone, all);
+                    }
+
+                    @Override public void onError(HealthConnectException e) {
+                        android.util.Log.w("BetterHealth", "steps history " + from + ": " + e.getMessage());
+                        historyYear(to, until, zone, all);
+                    }
+                });
+    }
+
+    /**
      * Steps per hour for the last 35 days (today included): [{t, value}].
      * Health Connect's own per-hour totals cannot be used: Samsung Health writes one record per
      * day, which Health Connect then spreads evenly over the hours. So this reads the raw records,

@@ -17,7 +17,7 @@ const Store = {
 };
 
 function emptyData() {
-  return { steps: {}, hourly: [], nutrition: {}, sleep: {}, exercise: {}, vo2: [], heart: {}, heartSynced: false, routes: {}, lastSync: 0, errors: [], lastShare: null };
+  return { steps: {}, hourly: [], nutrition: {}, sleep: {}, exercise: {}, vo2: [], heart: {}, heartSynced: false, stepsHistory: false, routes: {}, lastSync: 0, errors: [], lastShare: null };
 }
 
 function loadStore() {

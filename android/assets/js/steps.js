@@ -10,8 +10,14 @@ function renderSteps(el, opts) {
   const today = todayStr();
   if (opts && opts.entered) { StepsView.range = "days"; StepsView.day = today; }
   if (!StepsView.day || StepsView.day > today) StepsView.day = today;
+  if (StepsView.range === "lifetime") {
+    el.innerHTML = tabBar("Steps") + rangeChips("lifetime", true) + lifetimeSteps(today);
+    bindRangeChips(el);
+    bindLifetime(el, today);
+    return;
+  }
   const items = stepsItems(StepsView.range, today);
-  el.innerHTML = tabBar("Steps") + rangeChips(StepsView.range) + `<div class="shead" id="stepsHead"></div>` +
+  el.innerHTML = tabBar("Steps") + rangeChips(StepsView.range, true) + `<div class="shead" id="stepsHead"></div>` +
     `<div class="chartcap">${stepsCaption(StepsView.range)}</div>` + stepsBars(items) +
     `<div id="stepsDay">${StepsView.range === "days" ? dayCard(StepsView.day, today) : ""}</div>` + `<div class="card sumcard" id="stepsSum"></div>` +
     datePicker("stepsPick", firstStepsDay(today), today, StepsView.day) + stepsInsight(today);
@@ -51,10 +57,14 @@ function stepsInsight(today) {
   return `<div class="note"><span><b>${WEEKDAYS[q.weekday]}s are your quiet day.</b> Your last ${q.weeks} ${WEEKDAYS[q.weekday]}s averaged ${fmtInt(q.average)} steps, about ${fmtInt(q.others - q.average)} under the rest of the week.</span></div>`;
 }
 
-function bindStepsControls(el, items, today) {
+function bindRangeChips(el) {
   for (const b of el.querySelectorAll("[data-range]")) {
     b.addEventListener("click", () => { StepsView.range = b.dataset.range; renderSteps(el); window.scrollTo(0, 0); });
   }
+}
+
+function bindStepsControls(el, items, today) {
+  bindRangeChips(el);
   const box = $("#stepsBars", el);
   bindScrollBars(box, rangeKey(StepsView.range, StepsView.day), (key) => tapStepsBar(el, items, key));
   let rest = 0, newest = items[items.length - 1];
@@ -95,7 +105,7 @@ function selectRightmost(el, box, key) {
   $("#stepsDay", el).innerHTML = dayCard(key, todayStr());
 }
 
-/** In days, a tapped day shows its hours; a week or month opens its days. */
+/** In days, a tapped day shows its hours; a week or month opens its days, a year its months. */
 function tapStepsBar(el, items, key) {
   const today = todayStr();
   if (StepsView.range === "days") {
@@ -104,7 +114,7 @@ function tapStepsBar(el, items, key) {
     return;
   }
   const dates = items.find((x) => x.key === key).dates;
-  StepsView.range = "days";
+  StepsView.range = StepsView.range === "years" ? "months" : "days";
   StepsView.day = dates[dates.length - 1] > today ? today : dates[dates.length - 1];
   renderSteps(el);
   window.scrollTo(0, 0);

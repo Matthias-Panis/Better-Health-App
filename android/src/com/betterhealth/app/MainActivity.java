@@ -326,6 +326,14 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public void hcStepsHistory(final double untilMs) {
+            if (health == null) return;
+            runOnUiThread(new Runnable() {
+                @Override public void run() { health.stepsHistory((long) untilMs); }
+            });
+        }
+
+        @JavascriptInterface
         public void hcSession(final String id, final double startMs, final double endMs) {
             if (health == null) return;
             runOnUiThread(new Runnable() {

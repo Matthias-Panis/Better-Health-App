@@ -1,4 +1,4 @@
-// Days, weeks and months as rows of bars: which dates each bar holds, its labels, and the titles
+// Days, weeks, months and years as rows of bars: which dates each bar holds, its labels, and the titles
 // for the dates in view. Shared by the Steps and Heart rate screens.
 "use strict";
 
@@ -6,6 +6,7 @@
 function rangeKey(range, date) {
   if (range === "weeks") return weekStart(date);
   if (range === "months") return date.slice(0, 8) + "01";
+  if (range === "years") return date.slice(0, 4) + "-01-01";
   return date;
 }
 
@@ -13,6 +14,7 @@ function rangeKey(range, date) {
 function rangeBuckets(range, first, today) {
   if (range === "weeks") return weekBuckets(first, today);
   if (range === "months") return monthBuckets(first, today);
+  if (range === "years") return yearBuckets(first, today);
   const n = Math.round((dateObj(today) - dateObj(first)) / DAY_MS) + 1;
   return dateRange(today, Math.max(7, n)).map((d) => {
     const o = dateObj(d);
@@ -42,8 +44,22 @@ function monthBuckets(first, today) {
   return out;
 }
 
+/** One bar per year; the first year holds only the days from `first` on, so an average is not pulled down by days before your data. */
+function yearBuckets(first, today) {
+  const out = [];
+  for (let y = Number(first.slice(0, 4)); y <= Number(today.slice(0, 4)); y++) {
+    const from = out.length ? `${y}-01-01` : first, to = `${y}-12-31`;
+    const n = Math.round((dateObj(to) - dateObj(from)) / DAY_MS) + 1;
+    out.push({ key: `${y}-01-01`, dates: dateRange(to, n), label: String(y), name: String(y), now: y === Number(today.slice(0, 4)) });
+  }
+  return out;
+}
+
 /** Title for the dates in view: days and weeks as "14–20 Dec", months as "Jan – Dec 2026". */
-function rangeTitle(range, a, b) { return range === "months" ? monthSpan(a, b) : daySpan(a, b); }
+function rangeTitle(range, a, b) {
+  if (range === "years") return a.slice(0, 4) === b.slice(0, 4) ? a.slice(0, 4) : `${a.slice(0, 4)} – ${b.slice(0, 4)}`;
+  return range === "months" ? monthSpan(a, b) : daySpan(a, b);
+}
 
 /** "14–20 Dec", "26 Oct – 20 Dec" or "28 Dec 2025 – 3 Jan 2026". */
 function daySpan(a, b) {
@@ -63,14 +79,14 @@ function monthSpan(a, b) {
 }
 
 /** Bars on screen per zoom level (pinch on a chart), from close up to far out. */
-const ZOOM_LEVELS = { days: [7, 14, 30, 60, 90], weeks: [8, 16, 26, 52], months: [12, 24] };
+const ZOOM_LEVELS = { days: [7, 14, 30, 60, 90], weeks: [8, 16, 26, 52], months: [12, 24], years: [6, 12] };
 
 function zoomPer(range, level) { return ZOOM_LEVELS[range][clampZoom(range, level)]; }
 function clampZoom(range, level) { return Math.max(0, Math.min(ZOOM_LEVELS[range].length - 1, level || 0)); }
 
 /** Heading of the summary card under a chart: which period its numbers cover. */
 function periodHeading(range, a, b) {
-  const kind = { days: "Week", weeks: "Weeks", months: "Months" }[range];
+  const kind = { days: "Week", weeks: "Weeks", months: "Months", years: "Years" }[range];
   return `<div class="head"><h2>${kind} · ${esc(rangeTitle(range, a, b))}</h2><span class="small mute">in view</span></div>`;
 }
 
@@ -83,8 +99,9 @@ function openPicker(input) {
   try { input.showPicker(); } catch (e) { input.focus(); input.click(); }
 }
 
-/** Days / Weeks / Months buttons; `on` is the range shown. */
-function rangeChips(on) {
+/** Days / Weeks / Months buttons (with `long`, also Years and Lifetime); `on` is the range shown. */
+function rangeChips(on, long) {
   const b = (r, label) => `<button data-range="${r}" class="${on === r ? "on" : ""}">${label}</button>`;
-  return `<div class="chips">${b("days", "Days")}${b("weeks", "Weeks")}${b("months", "Months")}</div>`;
+  const more = long ? b("years", "Years") + b("lifetime", "Lifetime") : "";
+  return `<div class="chips${long ? " five" : ""}">${b("days", "Days")}${b("weeks", "Weeks")}${b("months", "Months")}${more}</div>`;
 }

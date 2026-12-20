@@ -31,6 +31,11 @@ const Bridge = {
     else setTimeout(() => window.onHealthData(Sample.data()), 300);
   },
 
+  /** All steps before `untilMs`, per day; the answer arrives in window.onStepsHistory. */
+  stepsHistory(untilMs) {
+    if (inApp && window.Android.hcStepsHistory) window.Android.hcStepsHistory(untilMs);
+  },
+
   /** Samples for one session; the answer arrives in window.onSessionDetail. */
   session(id, start, end, sampleSession) {
     if (inApp) window.Android.hcSession(id, start, end);

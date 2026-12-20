@@ -2,16 +2,17 @@
 // bars in view: average, total, goal days, the days with the most and fewest steps.
 "use strict";
 
-/** The first day to show: the first day with steps, at most 400 days back. */
-function firstStepsDay(today) {
+/** The first day to show: the first day with steps, at most 400 days back (years and lifetime: no limit). */
+function firstStepsDay(today, all) {
   const known = Object.keys(Store.data.steps).sort();
+  if (all && known.length) return known[0] < today ? known[0] : today;
   return known.length && known[0] > addDays(today, -400) ? known[0] : addDays(today, -400);
 }
 
 /** Bars for the range: a day's steps, or the average per day of a week or month. */
-function stepsItems(range, today) {
+function stepsItems(range, today, all) {
   const goal = Store.settings.stepGoal, vals = stepValues();
-  return rangeBuckets(range, firstStepsDay(today), today).map((x) => {
+  return rangeBuckets(range, firstStepsDay(today, all || range === "years"), today).map((x) => {
     const v = range === "days" ? stepsOn(x.key) : periodStats(vals, x.dates, goal, today).average;
     const top = range === "days" && v ? fmtK(v) : "";
     return { ...x, value: v, top, hit: v >= goal, aria: `${x.name}: ${fmtInt(v)} steps${range === "days" ? "" : " a day"}` };
@@ -48,5 +49,5 @@ function stepsDetails(w, range) {
 
 /** What the bars show, above the chart. */
 function stepsCaption(range) {
-  return range === "days" ? "Steps per day" : `Average steps a day, per ${range === "weeks" ? "week" : "month"}`;
+  return range === "days" ? "Steps per day" : `Average steps a day, per ${range.slice(0, -1)}`;
 }
