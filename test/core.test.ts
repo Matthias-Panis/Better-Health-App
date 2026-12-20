@@ -5,6 +5,7 @@ import { splits, distanceFromSpeed, withDistance, bestEffort, hrZones, elevation
 import { parseGpx, matchSession, thin } from "../core/gpx.ts";
 import { periodStats, dateRange, weekStart, quietWeekday, change } from "../core/steps.ts";
 import { fitView, worldPx } from "../core/map.ts";
+import { restingOf, binSamples, heartStats, heartMetric, hourlyRanges } from "../core/heart.ts";
 
 const MIN = 60_000;
 const at = (y: number, mo: number, d: number, h: number, mi = 0): number => new Date(y, mo - 1, d, h, mi).getTime();
@@ -176,4 +177,51 @@ test("map view fits the route and projects inside the box", () => {
   assert.ok(v.tiles.length >= 2);
   const [x] = worldPx(0, 0, 1);
   assert.equal(x, 256);
+});
+
+test("resting heart rate prefers the one an app wrote, else the lowest 30 minutes", () => {
+  assert.equal(restingOf({ date: "2026-12-01", low: 54, rest: 57 }), 57);
+  assert.equal(restingOf({ date: "2026-12-01", low: 54 }), 54);
+  assert.equal(restingOf(undefined), 0);
+});
+
+test("heart rate readings are averaged per bin, oldest first", () => {
+  const t0 = at(2026, 12, 1, 10);
+  const bins = binSamples([{ t: t0 + 6 * MIN, bpm: 80 }, { t: t0, bpm: 60 }, { t: t0 + 2 * MIN, bpm: 70 }], 5);
+  assert.deepEqual(bins, [{ t: t0 + 2.5 * MIN, value: 65 }, { t: t0 + 7.5 * MIN, value: 80 }]);
+});
+
+test("heart stats find the lowest and highest reading and average the resting rate", () => {
+  const st = heartStats([
+    { date: "2026-12-01", min: 50, max: 150, avg: 70, low: 55 },
+    { date: "2026-12-02", min: 48, max: 120, avg: 74, low: 53, rest: 59 },
+    { date: "2026-12-03" },
+  ]);
+  assert.equal(st.resting, 57);
+  assert.equal(st.average, 72);
+  assert.deepEqual(st.lowest, { date: "2026-12-02", bpm: 48 });
+  assert.deepEqual(st.highest, { date: "2026-12-01", bpm: 150 });
+  assert.equal(st.days, 2);
+});
+
+test("a heart metric over days: means for resting and average, extremes for lowest and highest", () => {
+  const days = [
+    { date: "2026-12-01", min: 50, max: 150, avg: 70, low: 55 },
+    { date: "2026-12-02", min: 46, max: 120, avg: 74, low: 53, rest: 59 },
+    { date: "2026-12-03" },
+  ];
+  assert.equal(heartMetric(days, "rest"), 57);
+  assert.equal(heartMetric(days, "avg"), 72);
+  assert.equal(heartMetric(days, "min"), 46);
+  assert.equal(heartMetric(days, "max"), 150);
+  assert.equal(heartMetric([{ date: "2026-12-03" }], "avg"), 0);
+});
+
+test("heart rate per clock hour: lowest, highest and average, empty hours left out", () => {
+  const day = at(2026, 12, 1, 0);
+  const r = hourlyRanges([
+    { t: at(2026, 12, 1, 7, 5), bpm: 60 }, { t: at(2026, 12, 1, 7, 40), bpm: 90 },
+    { t: at(2026, 12, 1, 9, 0), bpm: 120 }, { t: at(2026, 12, 2, 0, 10), bpm: 50 },
+  ], day);
+  assert.deepEqual(r, [{ hour: 7, min: 60, max: 90, avg: 75 }, { hour: 9, min: 120, max: 120, avg: 120 }]);
 });

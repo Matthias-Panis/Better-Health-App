@@ -1,4 +1,4 @@
-// Home: everything at a glance. Steps first, then nutrition, sleep and the latest activity.
+// Home: everything at a glance. Steps first, then sleep, the latest activity and heart rate; nutrition last.
 "use strict";
 
 function renderHome(el) {
@@ -6,10 +6,11 @@ function renderHome(el) {
   el.innerHTML = homeHeader(today) + `<div class="stack">
     ${connectCard()}
     ${stepsTile(today)}
-    ${nutritionTile(today)}
     <div class="grid2">${sleepTile(today)}${activityTile()}</div>
+    ${heartTile(today)}
     ${vo2Banner()}
     ${weekRow(today)}
+    ${nutritionTile(today)}
   </div>`;
   $("#syncBtn", el).addEventListener("click", () => syncNow(false));
   const c = $("#connectBtn", el);
@@ -18,10 +19,9 @@ function renderHome(el) {
 }
 
 function homeHeader(today) {
-  return `<header class="home"><div><div class="small mute" style="font-size:13.5px;font-weight:500">${fmtDayLong(today)}</div>
-    <h1>Better Health</h1></div>
+  return `<header class="home"><div><h1>Better Health</h1></div>
     <div class="hbtns"><button id="syncBtn" class="round soft" aria-label="Sync with Health Connect">${icon("sync")}</button>
-    <button class="round soft" data-open="pSettings" aria-label="Settings">${icon("gear")}</button></div></header>
+</div></header>
     <div class="status" id="syncStatus"></div>`;
 }
 
@@ -132,3 +132,22 @@ function weekRow(today) {
 }
 
 registerPage("pHome", renderHome);
+
+/** Resting heart rate of the latest day with readings, and that day's range. */
+function heartTile(today) {
+  const days = heartDays();
+  if (!days.length) return heartTileEmpty();
+  const date = days[days.length - 1], d = Store.data.heart[date], rest = restingOf(d);
+  const when = date === today ? "Today" : fmtDay(date);
+  return `<button class="tile wide" data-open="pHeart"><div class="tk"><i>${icon("heart")}</i>Heart rate</div>
+    <div style="display:flex;align-items:baseline;gap:6px;margin-top:6px"><span class="big num teal">${rest || "–"}</span><span class="mute">bpm resting</span></div>
+    <div class="small mute">${esc(when)}${d.min ? ` · <span class="num">${d.min}–${d.max}</span> bpm` : ""}</div></button>`;
+}
+
+/** No heart rate yet: say whether it is still coming or could not be read. */
+function heartTileEmpty() {
+  const err = (Store.data.errors || []).find((e) => e.startsWith("heart"));
+  const denied = err && err.includes("SecurityException");
+  const msg = denied ? "Heart rate access is off. Turn it on in Settings › Allow access." : err ? `Could not read heart rate: ${err.slice(7)}` : Store.syncing ? "Reading your heart rate…" : "No heart rate synced yet. Tap sync above.";
+  return `<div class="tile wide"><div class="tk"><i>${icon("heart")}</i>Heart rate</div><div class="small mute" style="margin-top:6px">${esc(msg)}</div></div>`;
+}

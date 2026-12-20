@@ -13,10 +13,24 @@ const GOAL_FIELDS = [
 ];
 
 function renderSettings(el) {
-  el.innerHTML = pageBar("Settings") + goalsCard() + healthCard() +
+  el.innerHTML = tabBar("Settings") + colorsCard() + goalsCard() + healthCard() +
     `<div class="card" style="padding:4px 16px"><button class="nav" data-open="pCheck">${icon("check")}Data check</button></div>`;
+  bindColorChips(el);
   bindGoalInputs(el);
   bindHealthButtons(el);
+}
+
+/** Colorful (a color per area) or Android (the phone's accent everywhere). */
+function colorsCard() {
+  const b = (t, label) => `<button data-theme-pick="${t}" class="${Store.settings.theme === t ? "on" : ""}">${label}</button>`;
+  return `<div class="card"><h2>Colors</h2><div class="small mute" style="margin-top:2px">Menus use your phone's accent color. Colorful also gives steps, food, sleep and activity each their own color.</div>
+    <div class="chips" style="margin:12px 0 0">${b("color", "Colorful")}${b("android", "Android")}</div></div>`;
+}
+
+function bindColorChips(el) {
+  for (const b of el.querySelectorAll("[data-theme-pick]")) {
+    b.addEventListener("click", () => { Store.settings.theme = b.dataset.themePick; saveSettings(); applyThemeColors(); renderSettings(el); });
+  }
 }
 
 function goalsCard() {

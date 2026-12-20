@@ -17,6 +17,7 @@ import android.health.connect.datatypes.ExerciseSessionRecord;
 import android.health.connect.datatypes.HeartRateRecord;
 import android.health.connect.datatypes.NutritionRecord;
 import android.health.connect.datatypes.Record;
+import android.health.connect.datatypes.RestingHeartRateRecord;
 import android.health.connect.datatypes.SleepSessionRecord;
 import android.health.connect.datatypes.SpeedRecord;
 import android.health.connect.datatypes.StepsRecord;
@@ -54,7 +55,7 @@ final class HealthSync {
     static final String HISTORY = P + "READ_HEALTH_DATA_HISTORY";
     static final String[] READ = {
             P + "READ_STEPS", P + "READ_NUTRITION", P + "READ_SLEEP", P + "READ_EXERCISE",
-            P + "READ_HEART_RATE", P + "READ_DISTANCE", P + "READ_SPEED",
+            P + "READ_HEART_RATE", P + "READ_RESTING_HEART_RATE", P + "READ_DISTANCE", P + "READ_SPEED",
             P + "READ_TOTAL_CALORIES_BURNED", P + "READ_ACTIVE_CALORIES_BURNED", P + "READ_VO2_MAX",
     };
 
@@ -75,7 +76,7 @@ final class HealthSync {
 
     boolean available() { return hcm != null; }
 
-    private boolean granted(String perm) { return act.checkSelfPermission(perm) == PackageManager.PERMISSION_GRANTED; }
+    boolean granted(String perm) { return act.checkSelfPermission(perm) == PackageManager.PERMISSION_GRANTED; }
 
     boolean historySupported() {
         try {
@@ -112,25 +113,37 @@ final class HealthSync {
 
     // ---------------------------------------------------------------- sync
 
-    /** Everything changed since `sinceMs` (days are whole local days), delivered to window.onHealthData. */
-    void sync(final long sinceMs) {
+    /**
+     * Everything changed since `sinceMs` (days are whole local days), delivered to window.onHealthData.
+     * Heart rate has its own start, `heartSinceMs`, so catching up its history never slows the rest.
+     */
+    void sync(final long sinceMs, final long heartSinceMs) {
         if (!available()) return;
         final JSONObject out = new JSONObject();
         final JSONArray errors = new JSONArray();
         final ZoneId zone = ZoneId.systemDefault();
         final LocalDate fromDay = Instant.ofEpochMilli(sinceMs).atZone(zone).toLocalDate();
         final Instant from = fromDay.atStartOfDay(zone).toInstant();
+        final Instant heartFrom = Instant.ofEpochMilli(heartSinceMs).atZone(zone).toLocalDate().atStartOfDay(zone).toInstant();
         try {
             out.put("since", from.toEpochMilli());
+            out.put("heartSince", heartFrom.toEpochMilli());
             out.put("errors", errors);
         } catch (Exception ignored) { }
 
         final List<Runnable> steps = new ArrayList<>();
+        final String[] names = {"steps", "hourly", "nutrition", "sleep", "exercise", "vo2", "heart"};
         final int[] next = {0};
+        final long[] t0 = {System.currentTimeMillis()};
+        final StringBuilder took = new StringBuilder("sync took");
         final Runnable advance = new Runnable() {
             @Override public void run() {
-                if (next[0] < steps.size()) steps.get(next[0]++).run();
-                else js.call("window.onHealthData && window.onHealthData(" + out.toString() + ")");
+                long now = System.currentTimeMillis();
+                if (next[0] > 0) took.append(' ').append(names[next[0] - 1]).append(' ').append(now - t0[0]).append("ms");
+                t0[0] = now;
+                if (next[0] < steps.size()) { steps.get(next[0]++).run(); return; }
+                android.util.Log.i("BetterHealth", took.toString());
+                js.call("window.onHealthData && window.onHealthData(" + out.toString() + ")");
             }
         };
 
@@ -140,6 +153,7 @@ final class HealthSync {
         steps.add(() -> sleep(from, collect(out, "sleep", errors, advance)));
         steps.add(() -> exercise(from, collect(out, "exercise", errors, advance)));
         steps.add(() -> vo2(from, collect(out, "vo2", errors, advance)));
+        steps.add(() -> new HeartSync(this).daily(heartFrom, zone, collect(out, "heart", errors, advance)));
         advance.run();
     }
 
@@ -529,6 +543,7 @@ final class HealthSync {
         types.add(DistanceRecord.class);
         types.add(SpeedRecord.class);
         types.add(HeartRateRecord.class);
+        if (granted(P + "READ_RESTING_HEART_RATE")) types.add(RestingHeartRateRecord.class);
         types.add(TotalCaloriesBurnedRecord.class);
         types.add(Vo2MaxRecord.class);
         final int[] i = {0};
@@ -588,7 +603,7 @@ final class HealthSync {
     // ---------------------------------------------------------------- reading
 
     /** All records of a type in [from, to), page by page (at most 50,000). */
-    private <T extends Record> void readAll(final Class<T> c, final Instant from, final Instant to, final Done<List<T>> done) {
+    <T extends Record> void readAll(final Class<T> c, final Instant from, final Instant to, final Done<List<T>> done) {
         readPage(c, from, to, -1, new ArrayList<T>(), done);
     }
 

@@ -191,6 +191,8 @@ public class MainActivity extends Activity {
             }
         });
         w.addJavascriptInterface(new Bridge(), "Android");
+        w.setVerticalScrollBarEnabled(false); // no scroll bar on the right
+        w.setHorizontalScrollBarEnabled(false);
         return w;
     }
 
@@ -316,10 +318,10 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
-        public void hcSync(final double sinceMs) {
+        public void hcSync(final double sinceMs, final double heartSinceMs) {
             if (health == null) return;
             runOnUiThread(new Runnable() {
-                @Override public void run() { health.sync((long) sinceMs); }
+                @Override public void run() { health.sync((long) sinceMs, (long) heartSinceMs); }
             });
         }
 

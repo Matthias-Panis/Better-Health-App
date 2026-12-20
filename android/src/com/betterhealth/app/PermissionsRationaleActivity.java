@@ -13,7 +13,7 @@ public class PermissionsRationaleActivity extends Activity {
         int pad = (int) (24 * getResources().getDisplayMetrics().density);
         t.setPadding(pad, pad, pad, pad);
         t.setTextSize(17);
-        t.setText("Better Health reads your steps, nutrition, sleep, workouts, heart rate, distance, speed, "
+        t.setText("Better Health reads your steps, nutrition, sleep, workouts, heart rate, resting heart rate, distance, speed, "
                 + "calories and VO2 max from Health Connect to show them together on one page. "
                 + "It never writes or changes your health data. Your data stays on your device and is "
                 + "never sent anywhere. Only map pictures for run routes are downloaded from the internet.");

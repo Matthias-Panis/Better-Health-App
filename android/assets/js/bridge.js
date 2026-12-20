@@ -25,9 +25,9 @@ const Bridge = {
 
   openHealthSettings() { if (inApp) window.Android.hcOpenSettings(); },
 
-  /** Asks for data since `sinceMs`; the answer arrives in window.onHealthData. */
-  sync(sinceMs) {
-    if (inApp) window.Android.hcSync(sinceMs);
+  /** Asks for data since `sinceMs` (heart rate since `heartSinceMs`); the answer arrives in window.onHealthData. */
+  sync(sinceMs, heartSinceMs) {
+    if (inApp) window.Android.hcSync(sinceMs, heartSinceMs);
     else setTimeout(() => window.onHealthData(Sample.data()), 300);
   },
 

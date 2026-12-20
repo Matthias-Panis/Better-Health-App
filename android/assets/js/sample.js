@@ -78,7 +78,18 @@ window.Sample = (function () {
         hourly.push({ t: new Date(today.getFullYear(), today.getMonth(), today.getDate() - k, h).getTime(), value: Math.max(0, Math.round(base * (0.6 + rnd() * 0.8))) });
       }
     }
-    return { since: today.getTime() - 400 * DAY, steps, hourly, nutrition, sleep, exercise, vo2, errors: [] };
+    return { since: today.getTime() - 400 * DAY, steps, hourly, nutrition, sleep, exercise, vo2, heart: heart(today), errors: [] };
+  }
+
+  /** Daily heart rate (made-up, without the shared random numbers so the rest stays the same). */
+  function heart(today) {
+    const out = [];
+    for (let i = 400; i >= 0; i--) {
+      const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - i);
+      const low = Math.round(55 + 3 * Math.sin(i / 9) + (i % 7 === 5 ? 2 : 0));
+      out.push({ date: ymd(d), min: low - 5, max: 115 + ((i * 37) % 50), avg: 66 + ((i * 13) % 9), low });
+    }
+    return out;
   }
 
   /** Speed and heart rate samples every 5 s for a run, like the app reads from Health Connect. */

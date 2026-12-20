@@ -2,9 +2,9 @@
 "use strict";
 
 function start() {
+  loadStore();
   applyThemeColors();
   watchTheme();
-  loadStore();
   initNav();
   refreshPermissions();
   showCurrent();
@@ -16,6 +16,8 @@ function refreshPermissions() { Store.perms = Bridge.permissions(); }
 /** A sync finished. */
 window.onHealthData = function (res) {
   Store.syncing = false;
+  const food = (res.nutrition || []).slice(-3).map((n) => `${n.date} ${Math.round(n.kcal || 0)} kcal${n.updated ? " written " + new Date(n.updated).toLocaleTimeString() : ""} ${JSON.stringify(n.origins || [])}`);
+  console.log(`sync: steps ${(res.steps || []).length} days, heart ${res.heart ? res.heart.length + " days" : "none"}, food ${JSON.stringify(food)}, errors ${JSON.stringify(res.errors || [])}`);
   mergeSync(res);
   if (Store.perms === "sample") attachSampleRoute();
   renderAll();
@@ -39,6 +41,7 @@ window.onAppResume = function () {
 
 window.onSessionDetail = function (res) {
   if (String(res.id).startsWith("sleep:")) onSleepHr(res.id.slice(6), res);
+  else if (String(res.id).startsWith("hr:")) onHeartDay(res.id.slice(3), res);
   else onRunDetail(res);
 };
 

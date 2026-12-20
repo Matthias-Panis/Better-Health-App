@@ -10,7 +10,18 @@
   #tabbar{background:rgba(24,24,24,.88)!important;border-color:#2a2a2a!important}
   .chips button.on{background:#2a2a2a!important}
 }
+/* Colorful theme: each area has its own color (Settings › Colors). Without it, one accent: the phone's. */
+:root{--c-steps:#2b9a4b;--c-food:#d9711a;--c-sleep:#5856d6;--c-act:#e0445e;--c-heart:#c2255c}
+@media(prefers-color-scheme:dark){:root{--c-steps:#5fd38a;--c-food:#ffa552;--c-sleep:#a3a1ff;--c-act:#ff7a8f;--c-heart:#f783ac}}
+[data-theme="color"] :is(#pSteps,[data-open="pSteps"]){--hue:var(--c-steps)}
+[data-theme="color"] :is(#pNutrition,[data-open="pNutrition"]){--hue:var(--c-food)}
+[data-theme="color"] :is(#pSleep,[data-open="pSleep"]){--hue:var(--c-sleep);--deep:#3a2f9e;--rem:#8a6cf0;--light:#b9b4ff}
+[data-theme="color"] :is(#pActivities,#pRun,[data-open="pActivities"],[data-open="pRun"]){--hue:var(--c-act)}
+[data-theme="color"] :is(#pHeart,[data-open="pHeart"]){--hue:var(--c-heart)}
+[data-theme="color"] :is(#pSteps,#pNutrition,#pSleep,#pActivities,#pRun,[data-open="pSteps"],[data-open="pNutrition"],[data-open="pSleep"],[data-open="pActivities"],[data-open="pRun"],#pHeart,[data-open="pHeart"]){
+  --teal:var(--hue);--tealtx:var(--hue);--soft:color-mix(in srgb,var(--hue) 12%,transparent);--soft2:color-mix(in srgb,var(--hue) 26%,transparent)}
 [hidden]{display:none!important}
+html{scrollbar-width:none}html::-webkit-scrollbar,body::-webkit-scrollbar{display:none} /* no page scroll bar */
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Roboto,system-ui,sans-serif;-webkit-font-smoothing:antialiased;overflow-x:hidden}
 b,.num{font-variant-numeric:tabular-nums}
@@ -79,6 +90,7 @@ header.home h1{margin:0;font-size:21px;font-weight:700;letter-spacing:-.2px}
 /* segmented control */
 .chips{display:flex;gap:2px;margin:6px 16px 0;padding:3px;border-radius:999px;background:var(--field)}
 .chips button{flex:1;min-height:36px;border:0;border-radius:999px;background:none;color:var(--mute);font-size:14px;font-weight:600}
+.chips.small{margin-top:8px}.chips.small button{min-height:30px;font-size:13px}
 .chips button.on{background:var(--card);color:var(--tealtx);box-shadow:0 1px 3px rgba(0,0,0,.12)}
 .period{display:flex;align-items:center;justify-content:space-between;margin:14px 10px 0}
 .period .round{width:40px;height:40px}
@@ -176,7 +188,7 @@ table.t td:nth-child(2){text-align:right;font-weight:700;padding-left:8px}
 
 /* tab bar, toast */
 #tabbar{position:fixed;left:14px;right:14px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:20;display:flex;align-items:center;justify-content:space-around;height:64px;padding:0 6px;border-radius:999px;background:rgba(255,255,255,.92);border:1px solid var(--line);box-shadow:0 8px 30px rgba(0,0,0,.14);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}
-.tab{display:flex;align-items:center;justify-content:center;width:58px;height:48px;border:0;border-radius:999px;background:none;color:var(--ink)}
+.tab{display:flex;align-items:center;justify-content:center;width:50px;height:48px;border:0;border-radius:999px;background:none;color:var(--ink)}
 .tab svg{width:26px;height:26px;stroke-width:2}
 .tab.on{background:var(--soft);color:var(--tealtx)}
 #toast{position:fixed;left:12px;right:12px;bottom:calc(88px + env(safe-area-inset-bottom));z-index:30;display:none;padding:12px 16px;border-radius:16px;background:#1f1d1c;color:#fff;box-shadow:0 8px 28px rgba(0,0,0,.28);font-size:14.5px}
@@ -191,13 +203,55 @@ table.t td:nth-child(2){text-align:right;font-weight:700;padding-left:8px}
 .col.sel .l,.col.sel .v{font-weight:700;color:var(--ink)}
 .daycard .big{font-size:30px}
 /* scrollable bars: the middle one is selected */
-.sbars{position:relative;margin:12px 0 0;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;-webkit-mask-image:linear-gradient(90deg,transparent,#000 6%,#000 100%)}
+.sbars{position:relative;margin:12px 16px 0;overflow-x:auto;overflow-y:hidden;scrollbar-width:none}
 .sbars::-webkit-scrollbar{display:none}
-.sbars .track{position:relative;display:flex;align-items:flex-end;gap:8px;height:100%;padding:0 16px;width:max-content}
-.sbars .col{flex:none;width:42px}
+.sbars .track{position:relative;display:flex;align-items:flex-end;gap:8px;height:100%;padding:0;width:max-content}
+.sbars .col{flex:none;width:var(--colw,42px)}
+/* slim rounded bars in one color; the selected one stands out; the scale follows the bars in view */
+.sbars .col .b{width:var(--bw,46%);border-radius:999px;background:var(--tealtx);transition:height .25s}
+.sbars .col .b.now{box-shadow:none}
+.sbars .col .b{position:relative}
+.sbars .col .b .mk{position:absolute;left:50%;width:9px;height:9px;margin-left:-4.5px;border-radius:50%;background:var(--bg);box-shadow:0 0 0 2px var(--ink)}
+.sbars .col.sel .b{background:var(--ink);box-shadow:none}
+.sbars .col .v{min-height:6px}
+.sbars .goal{border-top:1.5px solid var(--ink);opacity:.4;transition:bottom .25s}
+.sbars .tick{transition:bottom .25s}
+.glegend .rangesw{width:7px;height:14px;margin-left:0;border-radius:4px;background:var(--tealtx)}
+.glegend .mksw{width:8px;height:8px;margin-left:12px;border-radius:50%;box-shadow:0 0 0 2px var(--ink)}
+/* heart rate per hour: 24 range pills */
+.hranges{position:relative;margin-right:30px}
+.hranges .tick span{position:absolute;right:-30px;top:-7px;width:26px;text-align:right;font-size:10.5px;color:var(--mute)}
+.hcols{position:absolute;inset:0;display:flex;gap:2px}
+.hcol{position:relative;flex:1}
+.hcol i{position:absolute;left:15%;right:15%;border-radius:999px;background:var(--tealtx)}
+.hcol i b{position:absolute;left:50%;width:6px;height:6px;margin-left:-3px;border-radius:50%;background:var(--bg)}
+.hlabels{position:relative;height:16px;margin:4px 30px 0 0;font-size:10.5px;color:var(--mute)}
+.hlabels span{position:absolute}
+.glegend i.gl{border-top:1.5px solid var(--ink);opacity:.5}
+/* grid lines with their values, at the right edge over the bars */
+.sbwrap{position:relative}
+.tick{position:absolute;left:0;right:0;border-top:1px solid var(--line);pointer-events:none}
+.tickl{position:absolute;right:12px;width:30px;text-align:right;font-size:10.5px;line-height:14px;color:var(--mute);pointer-events:none}
+.sbwrap.ticked .sbars{margin-right:46px} /* the label column is there from the start, so the bars are sized to the final width */
+.chartcap{margin:14px 18px 0;font-size:12.5px;font-weight:600;color:var(--mute)}
+.shead{margin:12px 18px 0}
+.sumcard .head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:6px}
 .sbars .goal{left:0;right:0}
 .sbars .l2{font-size:10.5px;color:var(--mute);margin-top:-4px}
 .sbars .col.sel .l2{color:var(--ink);font-weight:700}
+/* steps summary card and average line */
+.avg{position:absolute;left:0;right:0;height:2px;background:repeating-linear-gradient(90deg,var(--ink) 0 3px,transparent 3px 7px);opacity:.75;pointer-events:none;transition:bottom .25s}
+.avgl{position:absolute;right:8px;padding:0 5px;border-radius:5px;background:var(--field);font-size:10.5px;font-weight:600;line-height:16px;color:var(--ink);pointer-events:none;transition:bottom .25s}
+/* grid, goal and average lines sit behind the bars */
+.tlines{position:absolute;inset:0;pointer-events:none}
+.sbars .col{position:relative;z-index:1}
+.glegend i.dot{margin-left:12px;height:2px;border-top:0;background:repeating-linear-gradient(90deg,var(--ink) 0 3px,transparent 3px 7px);opacity:.75}
+.daterange{display:flex;align-items:center;gap:2px;padding:0;border:0;background:none;color:var(--mute);font-size:14px;font-weight:500}
+.daterange svg{width:16px;height:16px}
+.avgtag{display:inline-block;margin-top:12px;padding:1px 8px;border:1px solid var(--line);border-radius:6px;font-size:12.5px;font-weight:600;color:var(--mute)}
+.sumbig{margin-top:2px;font-size:15px;color:var(--mute)}.sumbig .num{font-size:38px;font-weight:700;color:var(--ink);letter-spacing:-.5px}
+table.sum{margin-top:10px;font-size:13.5px}table.sum td:first-child{color:var(--mute)}
+.picker{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
 /* label rows keep their height when empty, so every bar starts at the same line */
 .col .l{height:17px;line-height:17px}
 .col .v{min-height:14px;line-height:14px}

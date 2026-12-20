@@ -4,7 +4,7 @@
 
 const DEFAULT_SETTINGS = {
   stepGoal: 10000, kcal: 2400, protein: 160, carbs: 260, fat: 75,
-  sleepTargetMin: 450, maxHr: 190,
+  sleepTargetMin: 450, maxHr: 190, theme: "color",
 };
 
 const Store = {
@@ -17,7 +17,7 @@ const Store = {
 };
 
 function emptyData() {
-  return { steps: {}, hourly: [], nutrition: {}, sleep: {}, exercise: {}, vo2: [], routes: {}, lastSync: 0, errors: [], lastShare: null };
+  return { steps: {}, hourly: [], nutrition: {}, sleep: {}, exercise: {}, vo2: [], heart: {}, heartSynced: false, routes: {}, lastSync: 0, errors: [], lastShare: null };
 }
 
 function loadStore() {
@@ -40,6 +40,7 @@ function mergeSync(res) {
   if (res.exercise) mergeSessions(d.exercise, res.exercise, res.since);
   if (res.vo2) d.vo2 = d.vo2.filter((v) => v.t < res.since).concat(res.vo2).sort((a, b) => a.t - b.t);
   if (res.hourly) d.hourly = res.hourly;
+  if (res.heart) { mergeDaily(d.heart, res.heart, localDate(res.heartSince ?? res.since), (x) => x); d.heartSynced = true; }
   d.errors = res.errors || [];
   d.lastSync = Date.now();
   saveData();
@@ -55,14 +56,15 @@ function mergeSessions(target, list, since) {
   for (const s of list) target[s.id] = s;
 }
 
-/** Ask for everything since the last sync (two days of overlap), or 400 days the first time. */
+/** Ask for everything since the last sync (two days of overlap), or 400 days the first time; heart rate the same, on its own. */
 function syncNow(full) {
   if (Store.syncing || !isConnected(Store.perms)) return;
-  const last = Store.data.lastSync;
-  const since = !full && last ? last - 2 * DAY_MS : Date.now() - 400 * DAY_MS;
+  const last = Store.data.lastSync, all = Date.now() - 400 * DAY_MS;
+  const since = !full && last ? last - 2 * DAY_MS : all;
+  const heartSince = !full && last && Store.data.heartSynced ? last - 2 * DAY_MS : all;
   Store.syncing = true;
   renderSyncState();
-  Bridge.sync(since);
+  Bridge.sync(since, heartSince);
 }
 
 // ------------------------------------------------------------------ reading the data

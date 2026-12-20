@@ -90,7 +90,8 @@ function stageBar(st) {
 }
 
 /** Line chart of points [{t, value}] with min/max labels; `fmt` formats the y labels. */
-function lineChart(points, fmt) {
+function lineChart(points, fmt, xFmt) {
+  const xl = xFmt || ((t) => fmtDay(localDate(t)));
   if (points.length < 2) return `<div class="empty">Not enough data yet for a chart.</div>`;
   const W = 340, H = 130, padL = 30, padB = 18, padT = 8;
   const t0 = points[0].t, t1 = points[points.length - 1].t;
@@ -102,45 +103,7 @@ function lineChart(points, fmt) {
   const last = points[points.length - 1];
   return `<svg class="line" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Trend chart">
     <text x="0" y="${y(hi) + 4}">${fmt(hi)}</text><text x="0" y="${y(lo) + 4}">${fmt(lo)}</text>
-    <text x="${padL}" y="${H - 2}">${fmtDay(localDate(t0))}</text><text x="${W - 4}" y="${H - 2}" text-anchor="end">${fmtDay(localDate(t1))}</text>
+    <text x="${padL}" y="${H - 2}">${xl(t0)}</text><text x="${W - 4}" y="${H - 2}" text-anchor="end">${xl(t1)}</text>
     <path d="${d}" fill="none" stroke="var(--tealtx)" stroke-width="2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
     <circle cx="${x(last.t)}" cy="${y(last.value)}" r="4" fill="var(--tealtx)"/></svg>`;
-}
-
-// ------------------------------------------------------------------ scrollable bars
-
-/**
- * A row of bars you scroll sideways through, like a timeline; tap a bar to select it. items: [{key, label, value, top, hit, now}], oldest first. Bind it with
- * bindScrollBars once it is on the page.
- */
-function scrollBars(id, items, opts) {
-  const h = opts.height || 150;
-  const max = Math.max(1, opts.goal || 0, ...items.map((x) => x.value)) * 1.1;
-  const barH = (v) => Math.max(v > 0 ? 3 : 0, Math.round((v / max) * h));
-  const cols = items.map((x) => `<div class="col ${x.key === opts.selected ? "sel" : ""}" data-key="${esc(x.key)}" role="button" aria-label="${esc(x.aria || x.label)}">
-      <div class="v num ${x.now ? "now" : ""}">${x.top ?? ""}</div>
-      <div class="b ${x.hit ? "hit" : ""} ${x.now ? "now" : ""}" style="height:${barH(x.value)}px"></div>
-      <div class="l ${x.now ? "now" : ""}">${esc(x.label)}</div>${x.sub ? `<div class="l2">${esc(x.sub)}</div>` : ""}</div>`).join("");
-  const goal = opts.goal ? `<div class="goal" style="bottom:${(items.some((x) => x.sub) ? 38 : 21) + barH(opts.goal)}px"></div>` : "";
-  return `<div class="sbars" id="${id}" style="height:${h + (items.some((x) => x.sub) ? 62 : 46)}px"><div class="track">${goal}${cols}</div></div>`;
-}
-
-/** Tapping a bar selects it and calls onSelect(key); scrolling only scrolls. Opens with the selected bar in view. */
-function bindScrollBars(box, selected, onSelect) {
-  onBarTap(box, (key) => {
-    for (const c of box.querySelectorAll(".col.sel")) c.classList.remove("sel");
-    const col = box.querySelector(`.col[data-key="${CSS.escape(key)}"]`);
-    if (col) col.classList.add("sel");
-    onSelect(key);
-  });
-  scrollBarsTo(box, selected, false);
-}
-
-/** Brings the bar with this key into view, near the right edge (the newest days are on the right). */
-function scrollBarsTo(box, key, smooth) {
-  const col = box.querySelector(`.col[data-key="${CSS.escape(key)}"]`);
-  if (!col) return;
-  const left = col.offsetLeft + col.offsetWidth - box.clientWidth + 24;
-  if (col.offsetLeft >= box.scrollLeft && col.offsetLeft + col.offsetWidth <= box.scrollLeft + box.clientWidth) return;
-  box.scrollTo({ left: Math.max(0, left), behavior: smooth ? "smooth" : "auto" });
 }

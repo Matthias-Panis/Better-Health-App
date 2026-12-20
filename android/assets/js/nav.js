@@ -13,7 +13,7 @@ function openPage(id, opts) {
   const isTab = !!document.querySelector(`.tab[data-tab="${id}"]`);
   if (isTab) Nav.stack = id === "pHome" ? ["pHome"] : ["pHome", id];
   else if (current() !== id) Nav.stack.push(id);
-  showCurrent(opts);
+  showCurrent({ ...opts, entered: true });
 }
 
 function goBack() {
@@ -48,7 +48,7 @@ function renderPage(id, opts) {
 function renderAll() { renderPage(current()); renderSyncState(); }
 
 function initNav() {
-  const tabIcons = { pHome: "home", pActivities: "pulse", pSleep: "moon", pSteps: "trend" };
+  const tabIcons = { pHome: "home", pSteps: "steps", pSleep: "moon", pHeart: "heart", pActivities: "run", pSettings: "gear" };
   for (const t of document.querySelectorAll(".tab")) {
     t.innerHTML = icon(tabIcons[t.dataset.tab]);
     t.addEventListener("click", () => openPage(t.dataset.tab));

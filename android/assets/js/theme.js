@@ -1,5 +1,7 @@
-// The phone's own accent color (Material You, Android 12+) instead of the built-in teal, as in
-// Weight-Trend. Light and dark mode come from the system through prefers-color-scheme in style.css.
+// The phone's own accent color (Material You, Android 12+) for menus, the tab bar, Home and
+// Settings. Two themes (Settings › Colors): "color" adds a color per area on top (in style.css),
+// "android" keeps the phone's accent everywhere.
+// Light and dark mode come from the system through prefers-color-scheme in style.css.
 "use strict";
 
 const darkQuery = window.matchMedia("(prefers-color-scheme: dark)");
@@ -31,11 +33,17 @@ function themeVars(c, dark) {
 }
 
 function applyThemeColors() {
+  const root = document.documentElement, android = Store.settings.theme === "android";
+  root.dataset.theme = android ? "android" : "color";
+  for (const k of THEME_KEYS) root.style.removeProperty(k);
   const c = readThemeColors();
   if (!c) return;
   const vars = themeVars(c, darkQuery.matches);
-  for (const k in vars) document.documentElement.style.setProperty(k, vars[k]);
+  for (const k in vars) root.style.setProperty(k, vars[k]);
 }
+
+/** The variables themeVars sets, cleared before each switch. */
+const THEME_KEYS = ["--teal", "--tealtx", "--onteal", "--soft", "--soft2", "--deep", "--rem", "--light"];
 
 /** Follow a switch between light and dark while the app is open. */
 function watchTheme() {
