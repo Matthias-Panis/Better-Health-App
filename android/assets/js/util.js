@@ -47,6 +47,9 @@ const MONTHS_LONG = ["January", "February", "March", "April", "May", "June", "Ju
 /** "2026-12-20" -> Date at local noon (safe for weekday and month lookups). */
 function dateObj(date) { const [y, m, d] = date.split("-").map(Number); return new Date(y, m - 1, d, 12); }
 
+/** Midnight at the start of a "YYYY-MM-DD" day, in ms (dateObj is noon, so it does not slip a day across DST). */
+function dayStartMs(date) { const [y, m, d] = date.split("-").map(Number); return new Date(y, m - 1, d).getTime(); }
+
 function todayStr() { return localDate(Date.now()); }
 
 function addDays(date, n) { const d = dateObj(date); d.setDate(d.getDate() + n); return localDate(d.getTime()); }
@@ -92,6 +95,18 @@ window.toast = toast;
 
 /** Inline stroke icons (24x24). */
 const ICONS = {
+  scale: '<rect x="3" y="3" width="18" height="18" rx="5"/><path d="M8 9.5a6 6 0 0 1 8 0L13 13"/><circle cx="12" cy="14" r="1"/>',
+  flame: '<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.4-.5-2-1-3-1.1-2.1-.2-4 2-6 .5 2.5 2 4.9 4 6.5s3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.2.4-2.3 1-3 0 1.5 1 3 2.5 3z"/>',
+  thermo: '<path d="M14 4v10.5a4 4 0 1 1-4 0V4a2 2 0 0 1 4 0z"/>',
+  drop: '<path d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5S12.5 5.5 12 3c-.5 2.5-2 4.9-4 6.5S5 13 5 15a7 7 0 0 0 7 7z"/>',
+  wind: '<path d="M17.7 7.7a2.5 2.5 0 1 1 1.8 4.3H2"/><path d="M9.6 4.6A2 2 0 1 1 11 8H2"/><path d="M12.6 19.4A2 2 0 1 0 14 16H2"/>',
+  mountain: '<path d="m8 3 4 8 5-5 5 15H2L8 3z"/>',
+  rain: '<path d="M4 14.9A7 7 0 1 1 15.7 8h1.8a4.5 4.5 0 0 1 2.5 8.2"/><path d="M16 14v6M8 14v6M12 16v6"/>',
+  clock: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+  gauge: '<path d="m12 14 4-4"/><path d="M3.3 19a10 10 0 1 1 17.4 0"/>',
+  zap: '<path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M6.3 17.7l-1.4 1.4M19.1 4.9l-1.4 1.4"/>',
+  trophy: '<path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.7V17c0 .6-.5 1-1 1.2C7.9 18.8 7 20.2 7 22"/><path d="M14 14.7V17c0 .6.5 1 1 1.2 1.1.6 2 2 2 3.8"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2z"/>',
   steps: '<path d="M4 16v-2.4C4 11.5 3 10.5 3 8c0-2.7 1.5-6 4.5-6C9.4 2 10 3.8 10 5.5c0 3.1-2 5.7-2 8.7V16a2 2 0 1 1-4 0z"/><path d="M20 20v-2.4c0-2.1 1-3.1 1-5.6 0-2.7-1.5-6-4.5-6C14.6 6 14 7.8 14 9.5c0 3.1 2 5.7 2 8.7V20a2 2 0 1 0 4 0z"/>',
   food: '<path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3zm0 0v7"/>',
   moon: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z"/>',
@@ -132,18 +147,6 @@ function pageBar(title, sub) {
 
 /** Title bar for a page reached from the tab bar (no back button). */
 function tabBar(title) { return `<div class="bar" style="padding-left:18px"><h1>${esc(title)}</h1></div>`; }
-
-/** Calls back(1) on a swipe to the left (next) and back(-1) on a swipe to the right (previous). */
-function onSwipe(el, back) {
-  let x0 = null, y0 = 0;
-  el.addEventListener("touchstart", (e) => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
-  el.addEventListener("touchend", (e) => {
-    if (x0 === null) return;
-    const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0;
-    x0 = null;
-    if (Math.abs(dx) > 60 && Math.abs(dx) > 2 * Math.abs(dy)) back(dx < 0 ? 1 : -1);
-  }, { passive: true });
-}
 
 /** Calls back(key) when a bar with data-key inside `el` is tapped. */
 function onBarTap(el, back) {

@@ -31,8 +31,12 @@ function showCurrent(opts) {
   window.scrollTo(0, 0);
 }
 
-/** The tab to light up: the page itself, or the tab page it was opened from. */
+/** Sub pages that always belong to one tab, however they were opened (from Home, or from a shared GPX). */
+const PAGE_TAB = { pVo2: "pActivities", pRun: "pActivities", pCheck: "pSettings" };
+
+/** The tab to light up: the page's own tab, else the page itself, or the tab page it was opened from. */
 function tabOf() {
+  if (PAGE_TAB[current()]) return PAGE_TAB[current()];
   for (let i = Nav.stack.length - 1; i >= 0; i--) {
     if (document.querySelector(`.tab[data-tab="${Nav.stack[i]}"]`)) return Nav.stack[i];
   }
@@ -61,4 +65,22 @@ function initNav() {
     if (open) openPage(open.dataset.open, { ...open.dataset });
   });
   window.onBack = goBack;
+  redrawOnNewWidth();
+}
+
+/**
+ * The bar rows size their bars to the screen width once, when drawn; so when the width changes
+ * (a foldable opened, the phone turned, a window resized) the page is drawn again. Height changes,
+ * like the keyboard opening, are left alone.
+ */
+function redrawOnNewWidth() {
+  let width = window.innerWidth, timer = 0;
+  window.addEventListener("resize", () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      if (Math.abs(window.innerWidth - width) < 2) return;
+      width = window.innerWidth;
+      renderPage(current());
+    }, 200);
+  });
 }

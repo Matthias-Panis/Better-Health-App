@@ -41,6 +41,7 @@ public class MainActivity extends Activity {
     private HealthSync health; // null below Android 14
     private boolean pageReady = false;
     private String pendingShare; // a shared file waiting for the page: JSON {name, mime, text}
+    private String pendingStrava; // Strava's login redirect waiting for the page: JSON {code, error, scope}
 
     @Override
     protected void onCreate(Bundle state) {
@@ -69,6 +70,11 @@ public class MainActivity extends Activity {
 
     private void handleShared(final Intent intent) {
         if (intent == null) return;
+        if (StravaLink.isRedirect(intent)) {
+            deliverStrava(StravaLink.redirectJson(intent));
+            intent.setData(null); // handled: not again when Android restores the app
+            return;
+        }
         String a = intent.getAction();
         if (!Intent.ACTION_SEND.equals(a) && !Intent.ACTION_VIEW.equals(a) && !Intent.ACTION_SEND_MULTIPLE.equals(a)) return;
         logShare(intent);
@@ -154,6 +160,15 @@ public class MainActivity extends Activity {
         return new String(out.toByteArray(), StandardCharsets.UTF_8);
     }
 
+    private void deliverStrava(final String json) {
+        runOnUiThread(new Runnable() {
+            @Override public void run() {
+                if (pageReady) runJs("window.onStravaRedirect && window.onStravaRedirect(" + json + ")");
+                else pendingStrava = json;
+            }
+        });
+    }
+
     private void deliverShare(final String json) {
         runOnUiThread(new Runnable() {
             @Override public void run() {
@@ -181,6 +196,7 @@ public class MainActivity extends Activity {
             @Override public void onPageFinished(WebView view, String url) {
                 pageReady = true;
                 if (pendingShare != null) { deliverShare(pendingShare); pendingShare = null; }
+                if (pendingStrava != null) { deliverStrava(pendingStrava); pendingStrava = null; }
             }
         });
         // Page console messages and errors go to logcat (tag BetterHealth), for debugging.
@@ -286,6 +302,43 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface public String appInfo() { return appInfoJson(); }
+
+        /** Opens Strava's login page or API settings (in the Strava app or the browser); no other URLs. */
+        @JavascriptInterface
+        public boolean stravaOpen(String url) {
+            if (!StravaLink.isLoginUrl(url)) return false;
+            try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); return true; } catch (ActivityNotFoundException e) { return false; }
+        }
+
+        /** An HTTPS request to www.strava.com; the answer arrives in window.onStravaHttp(id, {status, body}). */
+        @JavascriptInterface
+        public void stravaHttp(final String id, final String method, final String url, final String form, final String token) {
+            new Thread(new Runnable() {
+                @Override public void run() {
+                    String res = StravaLink.request(method, url, form, token);
+                    runJs("window.onStravaHttp && window.onStravaHttp(" + JSONObject.quote(id) + ", " + res + ")");
+                }
+            }).start();
+        }
+
+        /** The trend the Weight Trend app shares with this app only (its TrendProvider), as JSON, or null. */
+        @JavascriptInterface
+        public String weightTrend() {
+            try (Cursor c = getContentResolver().query(Uri.parse("content://com.weightlogger.app.trend/trend"), null, null, null, null)) {
+                return c != null && c.moveToFirst() ? c.getString(0) : null;
+            } catch (Exception e) {
+                return null; // not installed, an older version, or not allowed
+            }
+        }
+
+        /** Opens the Weight Trend app; false when it is not installed. */
+        @JavascriptInterface
+        public boolean openWeightTrend() {
+            Intent i = getPackageManager().getLaunchIntentForPackage("com.weightlogger.app");
+            if (i == null) return false;
+            startActivity(i);
+            return true;
+        }
 
         @JavascriptInterface public String themeColors() { return ThemeColors.json(MainActivity.this); }
 

@@ -76,11 +76,22 @@ const assets = join(build, "assets");
 mkdirSync(assets, { recursive: true });
 const html = readFileSync(join(android, "assets", "index.html"), "utf8");
 const scripts = [...html.matchAll(/<script src="(js\/[^"]+)"><\/script>\n?/g)];
-writeFileSync(join(assets, "app.js"), scripts.map((m) => `// ---- ${m[1]}\n` + readFileSync(join(android, "assets", m[1]), "utf8")).join("\n"));
+writeFileSync(join(assets, "app.js"), buildStamp() + scripts.map((m) => `// ---- ${m[1]}\n` + readFileSync(join(android, "assets", m[1]), "utf8")).join("\n"));
 let first = true;
 writeFileSync(join(assets, "index.html"), html.replace(/<script src="js\/[^"]+"><\/script>\n?/g, () => (first ? ((first = false), '<script src="app.js"></script>\n') : "")));
 for (const f of readdirSync(join(android, "assets"))) {
   if (f !== "index.html" && statSync(join(android, "assets", f)).isFile()) writeFileSync(join(assets, f), readFileSync(join(android, "assets", f)));
+}
+
+/**
+ * When and from which code this build was made, for the app to show (Home shows it on builds
+ * installed with --install): the time, the commit, and whether there were uncommitted changes.
+ */
+function buildStamp() {
+  const git = (...args) => { try { return execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim(); } catch (e) { return ""; } };
+  const stamp = { time: Date.now(), commit: git("rev-parse", "--short", "HEAD"), changed: git("status", "--porcelain").length > 0,
+    adb: process.argv.includes("--install") };
+  return `// ---- build stamp\nconst BUILD = ${JSON.stringify(stamp)};\n`;
 }
 
 // 2. Resources and manifest.

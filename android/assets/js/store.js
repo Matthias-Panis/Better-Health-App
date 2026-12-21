@@ -5,6 +5,7 @@
 const DEFAULT_SETTINGS = {
   stepGoal: 10000, kcal: 2400, protein: 160, carbs: 260, fat: 75,
   sleepTargetMin: 450, maxHr: 190, theme: "color",
+  weather: null, // weather for workouts: null = not asked yet, true = allowed, false = no
 };
 
 const Store = {
@@ -52,8 +53,16 @@ function mergeDaily(target, list, sinceDate, pick) {
 }
 
 function mergeSessions(target, list, since) {
-  for (const k of Object.keys(target)) if (target[k].start >= since) delete target[k];
-  for (const s of list) target[s.id] = s;
+  const old = {};
+  for (const k of Object.keys(target)) if (target[k].start >= since) { old[k] = target[k]; delete target[k]; }
+  for (const s of list) target[s.id] = keepFilled(s, old[s.id]);
+}
+
+/** A workout read again keeps what was filled in from its samples (fillTotals) when Health Connect still has no total. */
+function keepFilled(s, before) {
+  if (!before) return s;
+  for (const k of ["distance", "avgHr", "maxHr", "kcal", "filledTried"]) if (!s[k] && before[k]) s[k] = before[k];
+  return s;
 }
 
 /** Ask for everything since the last sync (two days of overlap), or 400 days the first time; heart rate the same, on its own. */
@@ -109,11 +118,11 @@ function latestVo2() { const v = Store.data.vo2; return v.length ? v[v.length - 
 
 /** VO2 max that changed in the last 14 days: {value, delta}, or null. */
 function vo2Change() {
-  const v = Store.data.vo2;
+  const { points: v, estimated } = vo2Points(); // Samsung's own value when Health Connect has it, else the estimate from runs
   if (v.length < 2) return null;
   const last = v[v.length - 1];
   if (Date.now() - last.t > 14 * DAY_MS) return null;
   const prev = [...v].reverse().find((x) => Math.round(x.value) !== Math.round(last.value));
   if (!prev) return null;
-  return { value: last.value, delta: Math.round(last.value) - Math.round(prev.value) };
+  return { value: last.value, delta: Math.round(last.value) - Math.round(prev.value), estimated };
 }

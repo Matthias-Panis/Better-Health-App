@@ -93,15 +93,31 @@ window.Sample = (function () {
   }
 
   /** Speed and heart rate samples every 5 s for a run, like the app reads from Health Connect. */
+  /** A run climbs from 128 to about 163; a night dips in the middle; a day follows the clock. */
+  function sampleBpm(s, t, f, k) {
+    if (s.distance) return Math.min(190, 128 + f * 35 + Math.sin(k / 9) * 3 + gauss() * 2);
+    if (String(s.id).startsWith("sleep:")) return 56 - Math.sin(f * Math.PI) * 8 + Math.sin(k / 40) * 3 + gauss() * 2.5;
+    const h = new Date(t).getHours();
+    return h < 7 ? 52 + gauss() * 3 : 68 + Math.sin(h / 2) * 8 + Math.max(0, gauss()) * 12 + (h === 18 ? 60 : 0);
+  }
+
   function detail(s) {
     const speed = [], hr = [];
     const avg = (s.distance || 0) / ((s.end - s.start) / 1000);
     for (let t = s.start, k = 0; t <= s.end; t += 5000, k++) {
       const f = (t - s.start) / (s.end - s.start);
       speed.push([t, Math.max(0.5, avg * (0.96 + f * 0.08) + gauss() * 0.12)]);
-      hr.push([t, Math.round(Math.min(190, 128 + f * 35 + Math.sin(k / 9) * 3 + gauss() * 2))]);
+      hr.push([t, Math.round(sampleBpm(s, t, f, k))]);
     }
-    return { id: s.id, speed, hr, dist: [], errors: [] };
+    const steps = [], cadence = [], elev = [];
+    if (s.distance) for (let t = s.start; t < s.end; t += 60000) {
+      const spm = 158 + Math.sin((t - s.start) / 400000) * 4 + gauss() * 2;
+      cadence.push([t + 30000, spm]);
+      steps.push([t, t + 60000, Math.round(spm), "com.sec.android.app.shealth"], [t, t + 60000, Math.round(spm * 0.9), "phone"]);
+      if (gauss() > 1) elev.push([t, t + 60000, 1 + Math.random() * 2]);
+    }
+    const kcal = s.kcal ? [[s.start, s.end, s.kcal]] : [];
+    return { id: s.id, speed, hr, dist: [], steps, cadence, elev, kcal, errors: [] };
   }
 
   /** A GPX loop for a run, in a park-sized area, timed to match the session. */

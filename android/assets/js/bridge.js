@@ -4,6 +4,14 @@
 
 const inApp = typeof window.Android !== "undefined";
 
+/** Strava requests waiting for their answer from the app (MainActivity.Bridge.stravaHttp). */
+const StravaCalls = { n: 0, wait: {} };
+window.onStravaHttp = function (id, res) {
+  const done = StravaCalls.wait[id];
+  delete StravaCalls.wait[id];
+  if (done) done(res);
+};
+
 const Bridge = {
   loadText(key) {
     try { return inApp ? window.Android.loadFile(key) : localStorage.getItem("bh." + key); } catch (e) { return null; }
@@ -22,6 +30,33 @@ const Bridge = {
   },
 
   connect() { if (inApp) window.Android.hcConnect(); },
+
+  /** Opens Strava's login page; the answer comes back in window.onStravaRedirect. In a browser: a stand-in. */
+  stravaOpen(url) {
+    if (!inApp) { if (url.includes("/oauth/")) StravaSample.redirect(); else window.open(url, "_blank"); return true; }
+    return !!(window.Android.stravaOpen && window.Android.stravaOpen(url));
+  },
+
+  /** An HTTPS request to Strava: a promise of {status, body}. In a browser: the stand-in's answers. */
+  stravaHttp(method, url, form, token) {
+    if (!inApp) return new Promise((res) => setTimeout(() => res(StravaSample.answer(method, url)), 150));
+    if (!window.Android.stravaHttp) return Promise.resolve({ status: 0, body: "update the app" });
+    const id = String(++StravaCalls.n);
+    return new Promise((res) => {
+      StravaCalls.wait[id] = res;
+      setTimeout(() => window.onStravaHttp(id, { status: 0, body: "timed out" }), 60000); // never wait forever
+      window.Android.stravaHttp(id, method, url, form || "", token || "");
+    });
+  },
+
+  /** The Weight Trend app's current trend {kg, pace, time, method}, or null. In a browser: a sample. */
+  weightTrend() {
+    if (!inApp) return { kg: 78.4, pace: -0.32, time: Date.now() - 5 * 3600000, method: "kalman" };
+    try { const j = window.Android.weightTrend && window.Android.weightTrend(); return j ? JSON.parse(j) : null; } catch (e) { return null; }
+  },
+
+  /** Opens Weight Trend; false when it is not installed (or in a browser). */
+  openWeightTrend() { return inApp && window.Android.openWeightTrend ? window.Android.openWeightTrend() : false; },
 
   openHealthSettings() { if (inApp) window.Android.hcOpenSettings(); },
 

@@ -13,6 +13,7 @@ import android.health.connect.ReadRecordsResponse;
 import android.health.connect.TimeInstantRangeFilter;
 import android.health.connect.datatypes.AggregationType;
 import android.health.connect.datatypes.DistanceRecord;
+import android.health.connect.datatypes.ElevationGainedRecord;
 import android.health.connect.datatypes.ExerciseSessionRecord;
 import android.health.connect.datatypes.HeartRateRecord;
 import android.health.connect.datatypes.NutritionRecord;
@@ -20,6 +21,7 @@ import android.health.connect.datatypes.Record;
 import android.health.connect.datatypes.RestingHeartRateRecord;
 import android.health.connect.datatypes.SleepSessionRecord;
 import android.health.connect.datatypes.SpeedRecord;
+import android.health.connect.datatypes.StepsCadenceRecord;
 import android.health.connect.datatypes.StepsRecord;
 import android.health.connect.datatypes.TotalCaloriesBurnedRecord;
 import android.health.connect.datatypes.Vo2MaxRecord;
@@ -57,6 +59,7 @@ final class HealthSync {
             P + "READ_STEPS", P + "READ_NUTRITION", P + "READ_SLEEP", P + "READ_EXERCISE",
             P + "READ_HEART_RATE", P + "READ_RESTING_HEART_RATE", P + "READ_DISTANCE", P + "READ_SPEED",
             P + "READ_TOTAL_CALORIES_BURNED", P + "READ_ACTIVE_CALORIES_BURNED", P + "READ_VO2_MAX",
+            P + "READ_ELEVATION_GAINED",
     };
 
     interface Js { void call(String script); }
@@ -490,61 +493,63 @@ final class HealthSync {
         hcm.aggregate((AggregateRecordsRequest) b.build(), exec, receiver);
     }
 
-    /** Samples for one session, read when its page opens: speed, heart rate and distance records. */
+    /** Turns the records of one type into rows of a JSON array. */
+    interface Rows<T> { void add(T record, JSONArray into) throws Exception; }
+
+    /**
+     * Samples for one session, read when its page opens: speed, heart rate, distance, steps (with the
+     * app that counted them), step cadence and elevation gained. Each type is read in turn; one that
+     * fails (not allowed, or nothing written) is noted in errors and the rest still arrive.
+     */
     void sessionDetail(final String id, long startMs, long endMs) {
         final Instant start = Instant.ofEpochMilli(startMs), end = Instant.ofEpochMilli(endMs);
         final JSONObject out = new JSONObject();
         final JSONArray errors = new JSONArray();
         try { out.put("id", id).put("errors", errors); } catch (Exception ignored) { }
-        readAll(SpeedRecord.class, start, end, new Done<List<SpeedRecord>>() {
-            @Override public void ok(List<SpeedRecord> list) {
+        final List<Runnable> steps = new ArrayList<>();
+        final int[] i = {0};
+        final Runnable next = new Runnable() {
+            @Override public void run() {
+                if (i[0] < steps.size()) steps.get(i[0]++).run();
+                else js.call("window.onSessionDetail && window.onSessionDetail(" + out.toString() + ")");
+            }
+        };
+        steps.add(() -> rows(SpeedRecord.class, "speed", start, end, out, errors, next, (r, a) -> {
+            for (SpeedRecord.SpeedRecordSample x : r.getSamples())
+                a.put(new JSONArray().put(x.getTime().toEpochMilli()).put(x.getSpeed().getInMetersPerSecond()));
+        }));
+        steps.add(() -> rows(HeartRateRecord.class, "hr", start, end, out, errors, next, (r, a) -> {
+            for (HeartRateRecord.HeartRateSample x : r.getSamples())
+                a.put(new JSONArray().put(x.getTime().toEpochMilli()).put(x.getBeatsPerMinute()));
+        }));
+        steps.add(() -> rows(DistanceRecord.class, "dist", start, end, out, errors, next, (r, a) ->
+                a.put(new JSONArray().put(r.getStartTime().toEpochMilli()).put(r.getEndTime().toEpochMilli()).put(r.getDistance().getInMeters()))));
+        steps.add(() -> rows(StepsRecord.class, "steps", start, end, out, errors, next, (r, a) ->
+                a.put(new JSONArray().put(r.getStartTime().toEpochMilli()).put(r.getEndTime().toEpochMilli()).put(r.getCount())
+                        .put(r.getMetadata().getDataOrigin().getPackageName()))));
+        steps.add(() -> rows(StepsCadenceRecord.class, "cadence", start, end, out, errors, next, (r, a) -> {
+            for (StepsCadenceRecord.StepsCadenceRecordSample x : r.getSamples())
+                a.put(new JSONArray().put(x.getTime().toEpochMilli()).put(x.getRate()));
+        }));
+        steps.add(() -> rows(TotalCaloriesBurnedRecord.class, "kcal", start, end, out, errors, next, (r, a) ->
+                a.put(new JSONArray().put(r.getStartTime().toEpochMilli()).put(r.getEndTime().toEpochMilli()).put(r.getEnergy().getInCalories() / 1000.0))));
+        if (granted(P + "READ_ELEVATION_GAINED"))
+            steps.add(() -> rows(ElevationGainedRecord.class, "elev", start, end, out, errors, next, (r, a) ->
+                    a.put(new JSONArray().put(r.getStartTime().toEpochMilli()).put(r.getEndTime().toEpochMilli()).put(r.getElevation().getInMeters()))));
+        next.run();
+    }
+
+    /** Reads one record type over the session into out[key], then goes on. */
+    private <T extends Record> void rows(Class<T> c, final String key, Instant start, Instant end, final JSONObject out,
+                                         final JSONArray errors, final Runnable next, final Rows<T> rows) {
+        readAll(c, start, end, new Done<List<T>>() {
+            @Override public void ok(List<T> list) {
                 JSONArray a = new JSONArray();
-                try {
-                    for (SpeedRecord r : list)
-                        for (SpeedRecord.SpeedRecordSample s : r.getSamples())
-                            a.put(new JSONArray().put(s.getTime().toEpochMilli()).put(s.getSpeed().getInMetersPerSecond()));
-                    out.put("speed", a);
-                } catch (Exception e) { errors.put("speed: " + e); }
-                heart();
+                try { for (T r : list) rows.add(r, a); out.put(key, a); } catch (Exception e) { errors.put(key + ": " + e); }
+                next.run();
             }
 
-            @Override public void fail(String msg) { errors.put("speed: " + msg); heart(); }
-
-            void heart() {
-                readAll(HeartRateRecord.class, start, end, new Done<List<HeartRateRecord>>() {
-                    @Override public void ok(List<HeartRateRecord> list) {
-                        JSONArray a = new JSONArray();
-                        try {
-                            for (HeartRateRecord r : list)
-                                for (HeartRateRecord.HeartRateSample s : r.getSamples())
-                                    a.put(new JSONArray().put(s.getTime().toEpochMilli()).put(s.getBeatsPerMinute()));
-                            out.put("hr", a);
-                        } catch (Exception e) { errors.put("hr: " + e); }
-                        distance();
-                    }
-
-                    @Override public void fail(String msg) { errors.put("hr: " + msg); distance(); }
-                });
-            }
-
-            void distance() {
-                readAll(DistanceRecord.class, start, end, new Done<List<DistanceRecord>>() {
-                    @Override public void ok(List<DistanceRecord> list) {
-                        JSONArray a = new JSONArray();
-                        try {
-                            for (DistanceRecord r : list)
-                                a.put(new JSONArray().put(r.getStartTime().toEpochMilli()).put(r.getEndTime().toEpochMilli())
-                                        .put(r.getDistance().getInMeters()));
-                            out.put("dist", a);
-                        } catch (Exception e) { errors.put("dist: " + e); }
-                        deliver();
-                    }
-
-                    @Override public void fail(String msg) { errors.put("dist: " + msg); deliver(); }
-                });
-            }
-
-            void deliver() { js.call("window.onSessionDetail && window.onSessionDetail(" + out.toString() + ")"); }
+            @Override public void fail(String msg) { errors.put(key + ": " + msg); next.run(); }
         });
     }
 
@@ -585,6 +590,8 @@ final class HealthSync {
         if (granted(P + "READ_RESTING_HEART_RATE")) types.add(RestingHeartRateRecord.class);
         types.add(TotalCaloriesBurnedRecord.class);
         types.add(Vo2MaxRecord.class);
+        types.add(StepsCadenceRecord.class);
+        if (granted(P + "READ_ELEVATION_GAINED")) types.add(ElevationGainedRecord.class);
         final int[] i = {0};
         final Runnable[] next = new Runnable[1];
         next[0] = new Runnable() {

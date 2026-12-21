@@ -33,7 +33,7 @@ function macroAverages(days, today) {
       <div class="mb"><i style="width:${clampPct(v / goal)};background:${color}"></i></div></div>`;
   };
   return `<div class="card"><h2 style="margin-bottom:4px">Average macros</h2>
-    ${row("Protein", "protein", s.protein, "var(--tealtx)")}${row("Carbs", "carbs", s.carbs, "var(--warn)")}${row("Fat", "fat", s.fat, "var(--claret)")}</div>`;
+    ${row("Protein", "protein", s.protein, "var(--m-prot)")}${row("Carbs", "carbs", s.carbs, "var(--m-carb)")}${row("Fat", "fat", s.fat, "var(--m-fat)")}</div>`;
 }
 
 function nutritionNote() {

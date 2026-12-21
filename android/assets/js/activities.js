@@ -1,33 +1,60 @@
-// Activities: VO2 max trend, this week's running, and every workout by month.
+// Activities: this week so far, the VO2 max trend, and every workout by month.
 "use strict";
+
+const ActView = { kind: "all" };
+
+/** Kinds of workout to filter on, by their icon: label and plural name. */
+const ACT_KINDS = { run: "Running", walk: "Walking", bike: "Cycling", swim: "Swimming", dumbbell: "Gym", pulse: "Other" };
 
 function renderActivities(el) {
   const list = sessions();
-  el.innerHTML = tabBar("Activities") + activitySummary(list) + vo2Card() + activityList(list);
+  const kinds = Object.keys(ACT_KINDS).filter((k) => list.some((s) => exerciseIcon(s.type) === k));
+  if (!kinds.includes(ActView.kind)) ActView.kind = "all";
+  const shown = ActView.kind === "all" ? list : list.filter((s) => exerciseIcon(s.type) === ActView.kind);
+  const rec = runRecords(), done = sportsDone();
+  ActView.holders = allRecordHolders();
+  const long = rec.list.find((r) => r.label === "Longest run");
+  const teaser = long ? `Longest run ${long.value} km · and your bests in ${done.length} ${done.length === 1 ? "sport" : "sports"}` : "Your bests";
+  el.innerHTML = tabBar("Activities") + activitySummary(list) + vo2Card() +
+    (done.length ? recordsLink(teaser) : "") +
+    actFilter(list, kinds) + activityList(shown);
+  bindActFilter(el);
 }
 
+/** A row of chips, one per kind of workout you have, with how many. Shown only with two kinds or more. */
+function actFilter(list, kinds) {
+  if (kinds.length < 2) return "";
+  const chip = (k, label, n, ic) => `<button data-kind="${k}" class="${ActView.kind === k ? "on" : ""}">${ic ? icon(ic) : ""}${label}<span class="num">${n}</span></button>`;
+  return `<div class="actfilter" role="group" aria-label="Filter workouts">${chip("all", "All", list.length)}${kinds.map((k) =>
+    chip(k, ACT_KINDS[k], list.filter((s) => exerciseIcon(s.type) === k).length, k)).join("")}</div>`;
+}
+
+function bindActFilter(el) {
+  if (el.dataset.actFilter) return;
+  el.dataset.actFilter = "1";
+  el.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-kind]");
+    if (!b) return;
+    ActView.kind = b.dataset.kind;
+    const y = window.scrollY;
+    renderActivities(el);
+    window.scrollTo(0, y);
+  });
+}
+
+/** This week so far, as tiles, each compared with all of last week. */
 function activitySummary(list) {
-  const today = todayStr();
-  const from = dateObj(weekStart(today)).getTime() - 12 * 3600000;
-  const fromPrev = from - 7 * DAY_MS;
+  const today = todayStr(), mon = weekStart(today);
+  const from = dayStartMs(mon), fromPrev = dayStartMs(addDays(mon, -7));
   const isRun = (s) => s.type === 33 || s.type === 34;
-  const km = (xs) => xs.reduce((a, s) => a + (s.distance || 0), 0) / 1000;
-  const week = list.filter((s) => s.start >= from);
-  const prev = list.filter((s) => s.start >= fromPrev && s.start < from);
-  const cell = (label, val) => `<div class="st"><small>${label}</small><b class="num">${val}</b></div>`;
-  return `<div class="grid3" style="margin:6px 12px 0">
-    ${cell("Run km", km(week.filter(isRun)).toFixed(1))}
-    ${cell("Last week km", km(prev.filter(isRun)).toFixed(1))}
-    ${cell("Workouts", week.length)}</div>`;
-}
-
-function vo2Card() {
-  const v = Store.data.vo2;
-  if (!v.length) return "";
-  const last = v[v.length - 1];
-  const year = v.filter((x) => x.t >= Date.now() - 365 * DAY_MS);
-  return `<div class="card"><div class="head"><h2>VO2 max</h2><span class="num" style="font-size:21px;font-weight:700;color:var(--tealtx)">${last.value.toFixed(1)}</span></div>
-    <div class="small mute" style="margin-bottom:6px">Measured ${fmtRelDay(localDate(last.t))} · last 12 months</div>${lineChart(year, (x) => x.toFixed(0))}</div>`;
+  const km = (xs) => xs.filter(isRun).reduce((a, s) => a + (s.distance || 0), 0) / 1000;
+  const time = (xs) => xs.reduce((a, s) => a + (s.end - s.start) / 60000, 0);
+  const week = list.filter((s) => s.start >= from), prev = list.filter((s) => s.start >= fromPrev && s.start < from);
+  const sub = (v) => `last week ${v}`;
+  return `<div class="card"><div class="head"><h2>This week</h2><span class="small mute">${mon === today ? "Monday, started today" : `Mon ${esc(daySpan(mon, today))}`}</span></div>
+    ${statGrid([statTile("Running", km(week).toFixed(1), "km", sub(`${km(prev).toFixed(1)} km`)),
+      statTile("Workouts", week.length, "", sub(prev.length))])}
+    ${statGrid([statTile("Active time", time(week) ? fmtHmShort(time(week)) : "0 m", "", sub(time(prev) ? fmtHmShort(time(prev)) : "0 m"))])}</div>`;
 }
 
 function activityList(list) {
@@ -48,8 +75,9 @@ function activityRow(s) {
   const right = dist ? `<b class="num">${fmtKm(s.distance)} km</b><small class="num">${fmtPace(dur / (s.distance / 1000))} /km</small>`
     : `<b class="num">${fmtDuration(dur)}</b><small class="num">${s.kcal ? fmtInt(s.kcal) + " kcal" : ""}</small>`;
   const route = Store.data.routes[s.id] ? ` · ${icon("map", "")}` : "";
-  return `<button class="act" data-open="pRun" data-id="${esc(s.id)}"><span class="ai">${icon(exerciseIcon(s.type))}</span>
-    <span><b>${esc(s.title || exerciseName(s.type))}</b><small>${fmtDay(localDate(s.start))} · ${fmtClock(s.start)}${dist ? " · " + fmtDuration(dur) : ""}${route}</small></span>
+  const tint = sportGroupOf(s).tint;
+  return `<button class="act${tint ? ` tint tint-${tint}` : ""}" data-open="pRun" data-id="${esc(s.id)}"><span class="ai">${icon(exerciseIcon(s.type))}</span>
+    <span><b>${esc(s.title || exerciseName(s.type))}</b>${recordBadge((ActView.holders || {})[s.id])}<small>${fmtDay(localDate(s.start))} · ${fmtClock(s.start)}${dist ? " · " + fmtDuration(dur) : ""}${route}</small></span>
     <span class="r">${right}</span></button>`;
 }
 

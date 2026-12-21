@@ -7,9 +7,10 @@ const BAR_FMT = {}; // row id -> formats the grid line values
 
 /**
  * items: [{key, label, sub?, value, from?, mark?, now?}], oldest first. With `from` a bar floats from
- * `from` up to `value` (a range, like lowest to highest heart rate); `mark` puts a dot on it.
- * opts: {height, floor?, fixedMax?, goal?, avg?, width?, gap?, perView?, selected?, tickFmt?, line?}; with fixedMax the
- * scale stays put; with line the values are dots joined by a line, on a scale fitted to the values in view (not from 0).
+ * `from` up to `value` (a range, like lowest to highest heart rate); `mark` puts a dash across it (like resting).
+ * opts: {height, floor?, fixedMax?, goal?, avg?, width?, gap?, perView?, selected?, tickFmt?, boxes?, step?, zero?}; with step the
+ * row snaps to every step-th bar (12: a year of months per screen); with zero a grid line marks 0; with fixedMax the
+ * scale stays put; with boxes the bars are muted boxes with square ends, for ranges.
  * Bind it with bindScrollBars once it is on the page.
  */
 function scrollBars(id, items, opts) {
@@ -17,13 +18,13 @@ function scrollBars(id, items, opts) {
   const subs = items.some((x) => x.sub); // every bar gets the second label row, so all bars start on one line
   const base = subs ? 38 : 21;
   const cols = items.map((x) => `<div class="col ${x.key === opts.selected ? "sel" : ""}" data-key="${esc(x.key)}" role="button" aria-label="${esc(x.aria || x.label)}">
-      <div class="v num"></div><div class="b ${x.now ? "now" : ""}${opts.line ? " pt" : ""}" data-v="${x.value}"${x.from ? ` data-from="${x.from}"` : ""}>${x.mark ? `<i class="mk" data-v="${x.mark}"></i>` : ""}</div>
+      <div class="v num"></div><div class="b ${x.now ? "now" : ""}" data-v="${x.value}"${x.from ? ` data-from="${x.from}"` : ""}>${x.mark ? `<i class="mk" data-v="${x.mark}"></i>` : ""}</div>
       <div class="l ${x.now ? "now" : ""}">${esc(x.label)}</div>${subs ? `<div class="l2">${esc(x.sub || "")}</div>` : ""}</div>`).join("");
   if (opts.tickFmt) BAR_FMT[id] = opts.tickFmt;
-  const data = `data-h="${h}" data-lo="${lo}" data-base="${base}" data-goal="${opts.goal || 0}" data-fixed="${opts.fixedMax || 0}"${opts.line ? ` data-line="1"` : ""}${opts.allLabels ? ` data-all="1"` : ""}${opts.perView ? ` data-per="${Math.min(opts.perView, Math.max(items.length, 1))}"` : ""}`;
+  const data = `data-h="${h}" data-lo="${lo}" data-base="${base}" data-goal="${opts.goal || 0}" data-fixed="${opts.fixedMax || 0}"${opts.boxes ? ` data-boxes="1"` : ""}${opts.allLabels ? ` data-all="1"` : ""}${opts.step ? ` data-step="${opts.step}"` : ""}${opts.zero ? ` data-zero="1"` : ""}${opts.perView ? ` data-per="${Math.min(opts.perView, Math.max(items.length, 1))}"` : ""}`;
   const gap = opts.gap ? ` style="gap:${opts.gap}px"` : "";
   return `<div class="sbwrap${opts.tickFmt ? " ticked" : ""}"><div class="tlabels"></div><div class="sbars" id="${id}" ${data} style="height:${h + base + 25}px;--colw:${opts.width || 42}px">
-    <div class="track"${gap}><div class="tlines"></div>${opts.line ? `<svg class="sline" aria-hidden="true"><path/></svg>` : ""}${opts.goal ? `<div class="goal"></div>` : ""}${opts.avg ? `<div class="avg" hidden></div>` : ""}${cols}</div></div></div>`;
+    <div class="track"${gap}><div class="tlines"></div>${opts.goal ? `<div class="goal"></div>` : ""}${opts.avg ? `<div class="avg" hidden></div>` : ""}${cols}</div></div></div>`;
 }
 
 /** Height in px of a value on the row's current scale. */
@@ -36,57 +37,49 @@ function barHeight(box, v) {
 /** Scales the row to the bars a..b (indexes) in view: bar heights, goal line and grid lines. */
 function rescaleBars(box, a, b) {
   const bars = box.querySelectorAll(".col .b"), d = box.dataset, base = Number(d.base);
-  if (d.line) return rescaleLine(box, bars, a, b);
   let top = Math.max(Number(d.lo) + 1, Number(d.goal));
   for (let i = a; i <= b && i < bars.length; i++) top = Math.max(top, Number(bars[i].dataset.v));
-  d.max = Number(d.fixed) || top * 1.1;
-  for (const el of bars) sizeBar(box, el);
+  const max = Number(d.fixed) || top * 1.1, old = Number(d.max);
+  if (old && Math.abs(max - old) / old < 0.04) return; // hardly changed: leave the bars where they are
+  d.max = max;
+  const minPill = d.boxes ? 4 : Math.min(14, bars.length ? bars[0].getBoundingClientRect().width || 14 : 14); // read once, not per bar
+  for (const el of bars) sizeBar(box, el, minPill);
   const goal = box.querySelector(".goal");
   if (goal) goal.style.bottom = `${base + barHeight(box, Number(d.goal))}px`;
-  const ticks = niceTicks(Number(d.lo), Number(d.max), Number(d.fixed) > 0), fmt = BAR_FMT[box.id];
-  box.querySelector(".tlines").innerHTML = ticks.map((v) => `<div class="tick" style="bottom:${base + barHeight(box, v)}px"></div>`).join("");
-  const labels = box.parentElement.querySelector(".tlabels");
-  if (fmt) labels.innerHTML = ticks.map((v) => `<span class="tickl num" style="bottom:${base + barHeight(box, v) - 7}px">${esc(fmt(v))}</span>`).join("");
+  const ticks = (d.zero ? [0] : []).concat(niceTicks(Number(d.lo), Number(d.max), Number(d.fixed) > 0)), fmt = BAR_FMT[box.id];
+  placeTicks(box.querySelector(".tlines"), ticks, (v) => base + barHeight(box, v), (v) => `<div class="tick${v === 0 ? " zero" : ""}"></div>`);
+  if (fmt) placeTicks(box.parentElement.querySelector(".tlabels"), ticks, (v) => base + barHeight(box, v) - 7, (v) => `<span class="tickl num">${esc(fmt(v))}</span>`);
 }
 
-/** Line rows: the scale fits the values in view with some room above and below, in steps of 5. */
-function rescaleLine(box, bars, a, b) {
-  const d = box.dataset, vals = [];
-  for (let i = a; i <= b && i < bars.length; i++) { const v = Number(bars[i].dataset.v); if (v > 0) vals.push(v); }
-  if (!vals.length) return;
-  const mn = Math.min(...vals), mx = Math.max(...vals), pad = Math.max(3, (mx - mn) * 0.3);
-  d.lo = Math.max(0, Math.floor((mn - pad) / 5) * 5);
-  d.max = Math.ceil((mx + pad) / 5) * 5;
-  const h = Number(d.h), y = (v) => Math.max(0, Math.min(h, ((v - d.lo) / (d.max - d.lo)) * h));
-  for (const el of bars) { const v = Number(el.dataset.v); el.hidden = !(v > 0); el.style.marginBottom = `${y(v) - 4}px`; }
-  drawLine(box, bars, y);
-  const ticks = niceTicks(Number(d.lo), Number(d.max)), fmt = BAR_FMT[box.id], base = Number(d.base);
-  box.querySelector(".tlines").innerHTML = ticks.map((v) => `<div class="tick" style="bottom:${base + y(v)}px"></div>`).join("");
-  if (fmt) box.parentElement.querySelector(".tlabels").innerHTML = ticks.map((v) => `<span class="tickl num" style="bottom:${base + y(v) - 7}px">${esc(fmt(v))}</span>`).join("");
-}
-
-/** The line through the dots, broken where a day has no value. */
-function drawLine(box, bars, y) {
-  const track = box.querySelector(".track"), svg = track.querySelector(".sline"), H = track.clientHeight, base = Number(box.dataset.base);
-  svg.setAttribute("width", track.scrollWidth); svg.setAttribute("height", H);
-  let path = "", on = false;
-  for (const el of bars) {
-    const v = Number(el.dataset.v), col = el.parentElement;
-    if (!(v > 0)) { on = false; continue; }
-    path += `${on ? "L" : "M"}${(col.offsetLeft + col.offsetWidth / 2).toFixed(1)} ${(H - base - y(v)).toFixed(1)}`;
-    on = true;
+/**
+ * Grid lines (or their labels) at these values. A value that stays keeps its element, so it glides
+ * to its new place with the bars instead of jumping; new values fade in, old ones go.
+ */
+function placeTicks(box, values, y, html) {
+  const keep = new Map([...box.children].map((el) => [el.dataset.t, el]));
+  for (const v of values) {
+    let el = keep.get(String(v));
+    if (el) keep.delete(String(v));
+    else {
+      box.insertAdjacentHTML("beforeend", html(v));
+      el = box.lastElementChild;
+      el.dataset.t = String(v);
+      el.classList.add("fresh");
+      requestAnimationFrame(() => el.classList.remove("fresh"));
+    }
+    el.style.bottom = `${y(v)}px`;
   }
-  svg.firstElementChild.setAttribute("d", path);
+  for (const el of keep.values()) el.remove();
 }
 
 /** Height of a bar, or for a range bar its bottom and height, and the place of its dot. */
-function sizeBar(box, el) {
+function sizeBar(box, el, minPill) {
   const top = barHeight(box, Number(el.dataset.v)), bottom = el.dataset.from ? barHeight(box, Number(el.dataset.from)) : 0;
-  const minH = el.dataset.from ? Math.min(14, el.getBoundingClientRect().width || 14) : (top ? 4 : 0); // a range is at least a round pill
+  const minH = el.dataset.from ? minPill : (top ? 4 : 0); // a range is at least a round pill (a box: 4 px)
   el.style.height = `${Math.max(top ? minH : 0, top - bottom)}px`;
   el.style.marginBottom = `${bottom}px`;
   const mk = el.firstElementChild;
-  if (mk) mk.style.bottom = `${barHeight(box, Number(mk.dataset.v)) - bottom - 4}px`;
+  if (mk) mk.style.bottom = `${barHeight(box, Number(mk.dataset.v)) - bottom}px`; // centred on the value by its CSS
 }
 
 /** Exact left edge of a bar within the row's scroll area (offsetLeft rounds to whole pixels). */
@@ -179,7 +172,12 @@ function snapBars(box) {
     const x = box.scrollLeft + pad, max = box.scrollWidth - box.clientWidth;
     let best = null;
     let bestL = 0;
-    for (const c of cols) { const l = colLeft(box, c); if (!best || Math.abs(l - x) < Math.abs(bestL - x)) { best = c; bestL = l; } }
+    const step = Number(box.dataset.step) || 1;
+    cols.forEach((c, i) => {
+      if (i % step) return;
+      const l = colLeft(box, c);
+      if (!best || Math.abs(l - x) < Math.abs(bestL - x)) { best = c; bestL = l; }
+    });
     if (!best) return;
     const target = Math.min(max, Math.max(0, bestL - pad));
     if (Math.abs(target - box.scrollLeft) > 1) box.scrollTo({ left: target, behavior: "smooth" });
@@ -211,6 +209,16 @@ function watchBarsInView(box, onView) {
   };
   box.addEventListener("scroll", () => { if (!queued) { queued = true; requestAnimationFrame(check); } }, { passive: true });
   check();
+}
+
+/** After the user scrolls and the row comes to rest, calls onRest(index) with the rightmost bar in view. */
+function onBarsRest(box, onRest) {
+  let rest = 0, first = true;
+  watchBarsInView(box, (a, b) => {
+    if (first) { first = false; return; } // the row was just drawn, not scrolled
+    clearTimeout(rest);
+    rest = setTimeout(() => onRest(b), 300);
+  });
 }
 
 /** Brings the bar with this key into view, near the right edge (the newest days are on the right). */

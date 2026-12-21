@@ -13,10 +13,12 @@ const GOAL_FIELDS = [
 ];
 
 function renderSettings(el) {
-  el.innerHTML = tabBar("Settings") + colorsCard() + goalsCard() + healthCard() +
+  el.innerHTML = tabBar("Settings") + colorsCard() + goalsCard() + weatherSettingCard() + stravaSettingsCard() + healthCard() +
     `<div class="card" style="padding:4px 16px"><button class="nav" data-open="pCheck">${icon("check")}Data check</button></div>`;
   bindColorChips(el);
   bindGoalInputs(el);
+  bindWeatherSetting(el);
+  bindStravaSettings(el);
   bindHealthButtons(el);
 }
 

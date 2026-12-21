@@ -3,21 +3,29 @@
 // tap a day for its steps by hour; in weeks and months, tap a bar to open its days.
 "use strict";
 
-const StepsView = { range: "days", day: null, zoom: {} }; // zoom: range -> level (ZOOM_LEVELS)
+const StepsView = { view: "week", range: "days", day: null, zoom: {} }; // zoom: range -> level (ZOOM_LEVELS)
+const STEPS_VIEWS = ["week", "month", "year", "lifetime"];
+
+/** Show a view: Week and Month are days (7 or 30 on screen), Year the months of a calendar year. */
+function setStepsView(view) {
+  const v = viewRange(view, "years");
+  StepsView.view = view; StepsView.range = v.range;
+  if (v.range === "days") StepsView.zoom.days = v.zoom;
+}
 
 /** Opened from the tab bar or Home: days, today. Redrawn after a sync or coming back: as it was. */
 function renderSteps(el, opts) {
   const today = todayStr();
-  if (opts && opts.entered) { StepsView.range = "days"; StepsView.day = today; }
+  if (opts && opts.entered) { setStepsView("week"); StepsView.day = opts.day && opts.day <= today ? opts.day : today; }
   if (!StepsView.day || StepsView.day > today) StepsView.day = today;
   if (StepsView.range === "lifetime") {
-    el.innerHTML = tabBar("Steps") + rangeChips("lifetime", true) + lifetimeSteps(today);
+    el.innerHTML = tabBar("Steps") + rangeChips("lifetime", STEPS_VIEWS) + lifetimeSteps(today);
     bindRangeChips(el);
     bindLifetime(el, today);
     return;
   }
   const items = stepsItems(StepsView.range, today);
-  el.innerHTML = tabBar("Steps") + rangeChips(StepsView.range, true) + `<div class="shead" id="stepsHead"></div>` +
+  el.innerHTML = tabBar("Steps") + rangeChips(StepsView.view, STEPS_VIEWS) + `<div class="shead" id="stepsHead"></div>` +
     `<div class="chartcap">${stepsCaption(StepsView.range)}</div>` + stepsBars(items) +
     `<div id="stepsDay">${StepsView.range === "days" ? dayCard(StepsView.day, today) : ""}</div>` + `<div class="card sumcard" id="stepsSum"></div>` +
     datePicker("stepsPick", firstStepsDay(today), today, StepsView.day) + stepsInsight(today);
@@ -26,7 +34,7 @@ function renderSteps(el, opts) {
 
 function stepsBars(items) {
   const goal = Store.settings.stepGoal, days = StepsView.range === "days";
-  return scrollBars("stepsBars", items, { height: 150, goal, avg: true, tickFmt: (v) => (v >= 1000 ? `${v / 1000}k` : String(v)), width: days ? 42 : 30, gap: days ? 8 : 12, perView: zoomPer(StepsView.range, StepsView.zoom[StepsView.range]), selected: days ? StepsView.day : null }) +
+  return scrollBars("stepsBars", items, { height: 150, goal, avg: true, tickFmt: (v) => (v >= 1000 ? `${v / 1000}k` : String(v)), width: days ? 42 : 30, gap: days ? 8 : 12, perView: zoomPer(StepsView.range, StepsView.zoom[StepsView.range]), selected: days ? StepsView.day : null, step: StepsView.range === "years" ? 12 : 0 }) +
     `<div class="glegend"><i class="gl"></i>Goal ${fmtK(goal)}<i class="dot"></i>Average</div>`;
 }
 
@@ -58,15 +66,20 @@ function stepsInsight(today) {
 }
 
 function bindRangeChips(el) {
+  swipeRanges(el, STEPS_VIEWS, () => StepsView.view, (v, dir) => {
+    setStepsView(v);
+    renderSteps(el);
+    slideIn(el, dir);
+  });
   for (const b of el.querySelectorAll("[data-range]")) {
-    b.addEventListener("click", () => { StepsView.range = b.dataset.range; renderSteps(el); window.scrollTo(0, 0); });
+    b.addEventListener("click", () => { setStepsView(b.dataset.range); renderSteps(el); window.scrollTo(0, 0); });
   }
 }
 
 function bindStepsControls(el, items, today) {
   bindRangeChips(el);
   const box = $("#stepsBars", el);
-  bindScrollBars(box, rangeKey(StepsView.range, StepsView.day), (key) => tapStepsBar(el, items, key));
+  bindScrollBars(box, stepsScrollKey(StepsView.range, StepsView.day), (key) => tapStepsBar(el, items, key));
   let rest = 0, newest = items[items.length - 1];
   watchBarsInView(box, (a, b) => {
     newest = items[b];
@@ -84,6 +97,7 @@ function zoomSteps(el, newest, steps, today) {
   const r = StepsView.range, level = clampZoom(r, (StepsView.zoom[r] || 0) + steps);
   if (level === clampZoom(r, StepsView.zoom[r])) return;
   StepsView.zoom[r] = level;
+  if (r === "days") StepsView.view = dayViewOf(level);
   const last = newest.dates[newest.dates.length - 1];
   StepsView.day = last > today ? today : last;
   renderSteps(el);
@@ -105,7 +119,7 @@ function selectRightmost(el, box, key) {
   $("#stepsDay", el).innerHTML = dayCard(key, todayStr());
 }
 
-/** In days, a tapped day shows its hours; a week or month opens its days, a year its months. */
+/** In days, a tapped day shows its hours; a week or month (also in Years) opens its days. */
 function tapStepsBar(el, items, key) {
   const today = todayStr();
   if (StepsView.range === "days") {
@@ -114,7 +128,7 @@ function tapStepsBar(el, items, key) {
     return;
   }
   const dates = items.find((x) => x.key === key).dates;
-  StepsView.range = StepsView.range === "years" ? "months" : "days";
+  setStepsView("month");
   StepsView.day = dates[dates.length - 1] > today ? today : dates[dates.length - 1];
   renderSteps(el);
   window.scrollTo(0, 0);
@@ -127,7 +141,12 @@ function jumpSteps(el, box, date) {
   const key = rangeKey(StepsView.range, date);
   selectBar(box, key);
   if (StepsView.range === "days") $("#stepsDay", el).innerHTML = dayCard(date, todayStr());
-  scrollBarsTo(box, key, true);
+  scrollBarsTo(box, stepsScrollKey(StepsView.range, date), true);
+}
+
+/** The bar to bring into view at the right edge: in Years the December of the year, so the whole year shows. */
+function stepsScrollKey(range, date) {
+  return range === "years" ? `${date.slice(0, 4)}-12-01` : rangeKey(range, date);
 }
 
 registerPage("pSteps", renderSteps);

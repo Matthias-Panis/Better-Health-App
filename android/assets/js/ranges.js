@@ -6,7 +6,7 @@
 function rangeKey(range, date) {
   if (range === "weeks") return weekStart(date);
   if (range === "months") return date.slice(0, 8) + "01";
-  if (range === "years") return date.slice(0, 4) + "-01-01";
+  if (range === "years") return date.slice(0, 8) + "01"; // Years on Steps shows months, a year per screen
   return date;
 }
 
@@ -44,6 +44,18 @@ function monthBuckets(first, today) {
   return out;
 }
 
+/**
+ * Steps' Years: every month from January of the first year to December of this one, so each screen of
+ * 12 is one calendar year. A month only holds days from `first` to today (none yet: still to come).
+ */
+function yearMonthBuckets(first, today) {
+  const end = `${today.slice(0, 4)}-12-31`;
+  return monthBuckets(`${first.slice(0, 4)}-01-01`, end).map((x) => ({
+    ...x, dates: x.dates.filter((d) => d >= first && d <= today), now: x.key === rangeKey("months", today),
+    sub: x.key.slice(5, 7) === "01" ? x.key.slice(0, 4) : "",
+  }));
+}
+
 /** One bar per year; the first year holds only the days from `first` on, so an average is not pulled down by days before your data. */
 function yearBuckets(first, today) {
   const out = [];
@@ -79,14 +91,15 @@ function monthSpan(a, b) {
 }
 
 /** Bars on screen per zoom level (pinch on a chart), from close up to far out. */
-const ZOOM_LEVELS = { days: [7, 14, 30, 60, 90], weeks: [8, 16, 26, 52], months: [12, 24], years: [6, 12] };
+const ZOOM_LEVELS = { days: [7, 14, 30, 60, 90], weeks: [8, 16, 26, 52], months: [12, 24], years: [12] };
 
 function zoomPer(range, level) { return ZOOM_LEVELS[range][clampZoom(range, level)]; }
 function clampZoom(range, level) { return Math.max(0, Math.min(ZOOM_LEVELS[range].length - 1, level || 0)); }
 
 /** Heading of the summary card under a chart: which period its numbers cover. */
 function periodHeading(range, a, b) {
-  const kind = { days: "Week", weeks: "Weeks", months: "Months", years: "Years" }[range];
+  const n = Math.round((dateObj(b) - dateObj(a)) / DAY_MS) + 1;
+  const kind = range === "days" ? (n <= 7 ? "Week" : n <= 31 ? "Month" : "Days") : { weeks: "Weeks", months: "Year", years: "Year" }[range];
   return `<div class="head"><h2>${kind} · ${esc(rangeTitle(range, a, b))}</h2><span class="small mute">in view</span></div>`;
 }
 
@@ -99,9 +112,55 @@ function openPicker(input) {
   try { input.showPicker(); } catch (e) { input.focus(); input.click(); }
 }
 
-/** Days / Weeks / Months buttons (with `long`, also Years and Lifetime); `on` is the range shown. */
-function rangeChips(on, long) {
-  const b = (r, label) => `<button data-range="${r}" class="${on === r ? "on" : ""}">${label}</button>`;
-  const more = long ? b("years", "Years") + b("lifetime", "Lifetime") : "";
-  return `<div class="chips${long ? " five" : ""}">${b("days", "Days")}${b("weeks", "Weeks")}${b("months", "Months")}${more}</div>`;
+/**
+ * The buttons say how much time a screen shows (Week, Month, Year, Lifetime), not what a bar is.
+ * Each view is a range of bars and how many fit on screen: Week and Month are both days (7 or 30
+ * on screen, ZOOM_LEVELS.days), Year is 12 months.
+ */
+const VIEW_LABELS = { week: "Week", month: "Month", year: "Year", lifetime: "Lifetime" };
+const DAY_VIEWS = { week: 0, month: 2 }; // zoom level of the days range
+
+/** {range, zoom} for a view; `yearRange` is the range a Year is made of on that screen. */
+function viewRange(view, yearRange) {
+  if (view in DAY_VIEWS) return { range: "days", zoom: DAY_VIEWS[view] };
+  return { range: view === "year" ? yearRange : view, zoom: 0 };
+}
+
+/** After a pinch on days: the view that number of days on screen is closest to. */
+function dayViewOf(level) { return level >= DAY_VIEWS.month ? "month" : "week"; }
+
+/** The view buttons; `on` is the view shown. */
+function rangeChips(on, views) {
+  const b = (v) => `<button data-range="${v}" class="${on === v ? "on" : ""}">${VIEW_LABELS[v]}</button>`;
+  return `<div class="chips">${views.map(b).join("")}</div>`;
+}
+
+/**
+ * Swipe sideways on the page to go to the next or previous range chip (Days, Weeks, Months, ...),
+ * as with tabs. Not on the bar row, which scrolls through time itself. Listens once per page;
+ * get() is the range now, go(range, dir) switches to it.
+ */
+function swipeRanges(el, ranges, get, go) {
+  if (el.dataset.rangeSwipe) return;
+  el.dataset.rangeSwipe = "1";
+  let x0 = null, y0 = 0;
+  el.addEventListener("touchstart", (e) => {
+    x0 = e.touches.length === 1 && !e.target.closest(".sbars") ? e.touches[0].clientX : null;
+    y0 = e.touches[0].clientY;
+  }, { passive: true });
+  el.addEventListener("touchend", (e) => {
+    if (x0 === null) return;
+    const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0;
+    x0 = null;
+    if (Math.abs(dx) < 60 || Math.abs(dx) < 2 * Math.abs(dy)) return;
+    const dir = dx < 0 ? 1 : -1, i = ranges.indexOf(get()) + dir;
+    if (i >= 0 && i < ranges.length) go(ranges[i], dir);
+  }, { passive: true });
+}
+
+/** The new range slides in from the side it came from. */
+function slideIn(el, dir) {
+  el.classList.remove("slide-l", "slide-r");
+  void el.offsetWidth; // restart the animation
+  el.classList.add(dir > 0 ? "slide-l" : "slide-r");
 }

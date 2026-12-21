@@ -2,22 +2,32 @@
 
 A personal Android health hub: one home page with steps, nutrition, sleep and workouts, read from
 Health Connect (Samsung Health, MacroFactor). It only reads, and health data never leaves the phone.
-The only network use is map tiles from OpenStreetMap for run routes.
+The only network use is map tiles from OpenStreetMap for run routes, and two things you turn on
+yourself: weather for workouts (Open-Meteo) and routes from Strava.
 
 ## Screens
 
-- **Home**: steps today, nutrition today, last night's sleep score, latest workout, a VO2 max banner when it changes.
+- **Home**: steps today, sleep and heart rate, latest workout, trend weight from the Weight Trend app, nutrition today, a VO2 max banner when it changes, and this week at a glance.
 - **Steps**: week, month and year charts, totals, today by hour, quiet-day insight.
 - **Nutrition**: calories per day against your target, macro averages (targets set in Settings).
 - **Sleep**: the app's own score with a "Why 78?" breakdown (duration, deep + REM, restfulness, regularity), stages, last 7 nights.
-- **Activities**: weekly run distance, VO2 max trend, all workouts by month.
-- **Workout**: route map, stats, km splits, heart rate zones, fastest 1 km and 5 km.
+- **Heart rate**: resting heart rate and daily range by week, month and year.
+- **Activities**: weekly totals, VO2 max, all workouts by month with a color per sport, filters.
+- **VO2 max**: the value and its year, and the runs it is estimated from (Samsung keeps its own out of Health Connect).
+- **Records**: steps and bests per sport, most-used sport first.
+- **Workout**: interactive route map, stats, km splits, heart rate zones, charts, records, optional weather.
 - **Settings** and **Data check**: goals, Health Connect access, and exactly what Health Connect holds per app.
 
 ## Run routes
 
-Samsung Health does not write routes to Health Connect. Open the workout in Samsung Health, share it
-as GPX and pick Better Health; the route is matched to the workout by time.
+Samsung Health does not write routes to Health Connect. Two ways to add them, both matched to the
+workout by start time:
+
+- **Share a GPX file**: open the workout in Samsung Health, share it as GPX and pick Better Health.
+- **Strava** (Settings › Strava routes): routes, elevation and heart rate for your Strava activities,
+  fetched after each sync. Strava only lets an API app's owner connect to it, and its secret cannot
+  ship in a public app, so you make your own API app at strava.com/settings/api (Strava asks for a
+  subscription), set its callback domain to `localhost`, and enter its Client ID and Secret. Read only.
 
 ## Layout
 

@@ -32,7 +32,7 @@ function hourRangeBars(hours, lo, hi) {
     const bar = x ? `<i style="bottom:${Math.min(h0, H - ph)}px;height:${ph}px"></i>` : "";
     return `<div class="hcol" ${x ? `aria-label="${h}:00 ${x.min}–${x.max} bpm"` : ""}>${bar}</div>`;
   }).join("");
-  const ticks = niceTicks(lo, hi).map((v) => `<div class="tick" style="bottom:${y(v)}px"><span class="num">${v}</span></div>`).join("");
+  const ticks = [0, ...niceTicks(lo, hi)].map((v) => `<div class="tick${v === 0 ? " zero" : ""}" style="bottom:${y(v)}px"><span class="num">${v}</span></div>`).join("");
   const labels = [0, 6, 12, 18].map((h) => `<span style="left:${(h / 24) * 100}%">${String(h).padStart(2, "0")}:00</span>`).join("");
   return `<div class="hranges" style="height:${H}px">${ticks}<div class="hcols">${cols}</div></div><div class="hlabels">${labels}</div>`;
 }

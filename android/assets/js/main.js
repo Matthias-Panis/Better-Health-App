@@ -6,6 +6,7 @@ function start() {
   applyThemeColors();
   watchTheme();
   initNav();
+  showBuildFooter();
   refreshPermissions();
   showCurrent();
   if (isConnected(Store.perms)) syncNow(false);
@@ -21,6 +22,8 @@ window.onHealthData = function (res) {
   if (!Store.data.stepsHistory && Store.perms !== "sample") Bridge.stepsHistory(res.since);
   if (Store.perms === "sample") attachSampleRoute();
   renderAll();
+  startBackfill();
+  stravaImport();
   if (res.errors && res.errors.length && Store.perms !== "sample") toast("Some data could not be read: see Settings › Data check");
 };
 
@@ -44,8 +47,9 @@ window.onHealthStatus = function () {
 window.onAppResume = function () {
   applyThemeColors();
   refreshPermissions();
+  renderAll(); // at once: data from other apps (the trend weight) may have changed while you were away
   if (isConnected(Store.perms) && Date.now() - Store.data.lastSync > 2 * MIN_MS) syncNow(false);
-  else renderAll();
+  for (const ms of [3000, 10000]) setTimeout(refreshWeightTile, ms);
 };
 
 window.onSessionDetail = function (res) {
