@@ -111,5 +111,14 @@ function bindSleepRange(el) {
     if (!dir) window.scrollTo(0, 0); // a swipe brings its own slide (swipeRanges)
   };
   for (const b of el.querySelectorAll("[data-range]")) b.addEventListener("click", () => { const from = pillAt(el); go(b.dataset.range, 0); slidePill(el, from); });
-  swipeRanges(el, ["days", "weeks"], () => SleepView.range, go, (r, box) => renderOff(SleepView, () => { SleepView.range = r; }, renderSleep, box));
+  swipeRanges(el, ["days", "weeks"], () => SleepView.range, go,
+    (r, box) => { box._key = sleepPeekKey(); renderOff(SleepView, () => { SleepView.range = r; }, renderSleep, box); },
+    (r, box) => { // the page drawn ahead is kept when nothing changed since
+      if (box._key !== sleepPeekKey()) return false;
+      SleepView.range = r;
+      return true;
+    });
 }
+
+/** What a Sleep page drawn ahead depends on, besides the range. */
+function sleepPeekKey() { return JSON.stringify([SleepView.date, SleepView.week, SleepView.newest, todayStr(), PageKeep.rev]); }

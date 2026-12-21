@@ -12,6 +12,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.OpenableColumns;
+import android.view.Display;
 import android.view.View;
 import android.webkit.JavascriptInterface;
 import android.util.Log;
@@ -303,6 +304,22 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface public String appInfo() { return appInfoJson(); }
 
+        /**
+         * Lets the PC record a performance timeline of the app over adb (scripts/trace-phone.mjs), or stops it.
+         * Only on while Show frame rate is on in Debug: anyone with adb access to the phone could inspect the page.
+         */
+        @JavascriptInterface
+        public void inspectable(final boolean on) {
+            runOnUiThread(new Runnable() { @Override public void run() { WebView.setWebContentsDebuggingEnabled(on); } });
+        }
+
+        /** The screen's refresh rate now, in Hz, as Android reports it (with adaptive motion smoothness it changes). */
+        @JavascriptInterface
+        public float refreshRate() {
+            Display d = Build.VERSION.SDK_INT >= 30 ? getDisplay() : getWindowManager().getDefaultDisplay();
+            return d != null ? d.getRefreshRate() : 0f;
+        }
+
         /** Opens Strava's login page or API settings (in the Strava app or the browser); no other URLs. */
         @JavascriptInterface
         public boolean stravaOpen(String url) {
@@ -339,6 +356,10 @@ public class MainActivity extends Activity {
             startActivity(i);
             return true;
         }
+
+        /** Opens the share sheet with a PNG the page drew (base64), named `name`.png (share.js). */
+        @JavascriptInterface
+        public void sharePng(String base64, String name) { PageShot.share(MainActivity.this, base64, name); }
 
         @JavascriptInterface public String themeColors() { return ThemeColors.json(MainActivity.this); }
 

@@ -5,6 +5,7 @@
 const SleepView = { range: "days", date: null, newest: null, week: null };
 
 function renderSleep(el, opts) {
+  if (el.classList.contains("swbody")) el = el.parentElement; // a page kept from a swipe: draw the whole page
   const all = nights();
   const dates = [...all.keys()].sort();
   if (!dates.length) {

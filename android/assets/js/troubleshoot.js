@@ -12,9 +12,11 @@ const CHECK_AREAS = [
 
 function renderCheck(el) {
   el.innerHTML = pageBar("Debug", "What Health Connect gives the app, last 30 days") +
-    `<div class="card" id="checkAreas">${checkAreasHtml(Store.probe)}</div>` + checkSyncCard() +
+    `<div class="card" id="checkAreas">${checkAreasHtml(Store.probe)}</div>` + checkSyncCard() + fpsCard() +
     `<div class="card"><details class="rawcheck"><summary>Details for a bug report</summary>
-      <div id="probeCard"><div class="empty">Reading…</div></div>${permissionsCard()}${syncCard()}${appCard()}</details></div>`;
+      <div id="probeCard"><div class="empty">Reading…</div></div>${permissionsCard()}${syncCard()}${appCard()}</details></div>` +
+    `<div class="card"><div class="row"><button class="sec" id="hideDebug">Hide Debug</button></div>
+      <div class="small mute" style="margin-top:8px">Tap the version under Settings 7 times to show it again.</div></div>`;
   Bridge.probe();
 }
 
@@ -46,6 +48,8 @@ function checkSyncCard() {
 function bindCheck(el) {
   const b = $("#chkResync", el);
   if (b) b.addEventListener("click", () => { syncNow(true); toast("Syncing everything…"); });
+  bindFpsCard(el);
+  $("#hideDebug", el).addEventListener("click", hideDebug);
 }
 
 

@@ -64,8 +64,14 @@ function onRunDetail(res) {
 
 // ------------------------------------------------------------------ adding a GPX route
 
-/** A file was shared to the app: if it is a GPX track, attach it to the workout at that time. */
-function addSharedGpx(shared) {
+/** A shared GPX waiting for a sync, when its workout was not in the app yet. */
+const PendingGpx = { shared: null };
+
+/**
+ * A file was shared to the app: if it is a GPX track, attach it to the workout at that time. Shared
+ * right after the run, the workout is often not synced yet: then it syncs first and tries again (retry).
+ */
+function addSharedGpx(shared, retry) {
   Store.data.lastShare = { name: shared.name, mime: shared.mime, size: (shared.text || "").length, t: Date.now() };
   saveData();
   if (!/<gpx[\s>]/i.test(shared.text || "")) { toast("That file is not a GPX route"); return; }
@@ -73,11 +79,24 @@ function addSharedGpx(shared) {
   const pts = g.points.filter((p) => Number.isFinite(p.t));
   if (pts.length < 2) { toast("The GPX file has no timed points"); return; }
   const s = matchSession(pts, Object.values(Store.data.exercise));
-  if (!s) { toast("No workout found at the time of this route. Sync first, then share it again."); return; }
+  if (!s && !retry && isConnected(Store.perms) && Store.perms !== "sample") {
+    PendingGpx.shared = shared;
+    toast("Syncing to find the workout of this route…");
+    syncNow(); // does nothing while a sync is underway: its result is used instead
+    return;
+  }
+  if (!s) { toast("No workout found at the time of this route. Check it is in Samsung Health, then share it again."); return; }
   Store.data.routes[s.id] = { name: g.name, pts: thin(pts, 5000).map((p) => [p.lat, p.lon, p.t, p.ele ?? null, p.hr ?? null]) };
   saveData();
   toast("Route added");
   openPage("pRun", { id: s.id });
+}
+
+/** After a sync: a GPX that was waiting for its workout gets another try. */
+function retryPendingGpx() {
+  const shared = PendingGpx.shared;
+  PendingGpx.shared = null;
+  if (shared) addSharedGpx(shared, true);
 }
 
 /** Browser preview only: give the latest run a sample route so the map can be seen. */

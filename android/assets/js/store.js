@@ -8,6 +8,8 @@ const DEFAULT_SETTINGS = {
   birthYear: null, // for the max heart rate estimate (max-heart.js)
   onlyTracked: false, // hide workouts detected automatically or logged with only a time
   maxHrOwn: false, // the max heart rate typed in yourself, not estimated from your age
+  showFps: false, // frame rate in the corner (Debug, fps.js)
+  debug: false, // the Debug page in Settings: hidden until the version is tapped 7 times (debug-unlock.js)
   weather: null, // weather for workouts: null = not asked yet, true = allowed, false = no
 };
 
@@ -33,8 +35,8 @@ function loadStore() {
   applyAgeMaxHr();
 }
 
-function saveData() { Bridge.saveText("data", JSON.stringify(Store.data)); }
-function saveSettings() { Bridge.saveText("settings", JSON.stringify(Store.settings)); }
+function saveData() { bumpPageRev(); Bridge.saveText("data", JSON.stringify(Store.data)); }
+function saveSettings() { bumpPageRev(); Bridge.saveText("settings", JSON.stringify(Store.settings)); }
 
 // ------------------------------------------------------------------ merging a sync
 

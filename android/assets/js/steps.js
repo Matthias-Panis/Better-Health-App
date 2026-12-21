@@ -15,6 +15,7 @@ function setStepsView(view) {
 
 /** Opened from the tab bar or Home: days, today. Redrawn after a sync or coming back: as it was. */
 function renderSteps(el, opts) {
+  if (el.classList.contains("swbody")) el = el.parentElement; // a page kept from a swipe: draw the whole page
   const today = todayStr();
   if (opts && opts.entered) { setStepsView("week"); StepsView.day = opts.day && opts.day <= today ? opts.day : today; }
   if (!StepsView.day || StepsView.day > today) StepsView.day = today;
@@ -65,11 +66,19 @@ function stepsInsight(today) {
   return `<div class="note"><span><b>${WEEKDAYS[q.weekday]}s are your quiet day.</b> Your last ${q.weeks} ${WEEKDAYS[q.weekday]}s averaged ${fmtInt(q.average)} steps, about ${fmtInt(q.others - q.average)} under the rest of the week.</span></div>`;
 }
 
+/** What a Steps page drawn ahead depends on, besides the range. */
+function stepsPeekKey() { return JSON.stringify([StepsView.day, { ...StepsView.zoom, days: 0 }, todayStr(), PageKeep.rev]); } // the days zoom comes with the range
+
 function bindRangeChips(el) {
   swipeRanges(el, STEPS_VIEWS, () => StepsView.view, (v, dir) => {
     setStepsView(v);
     renderSteps(el);
-  }, (v, box) => renderOff(StepsView, () => setStepsView(v), renderSteps, box));
+  }, (v, box) => { box._key = stepsPeekKey(); renderOff(StepsView, () => setStepsView(v), renderSteps, box); },
+  (v, box) => { // the page drawn ahead is kept when nothing changed since
+    if (box._key !== stepsPeekKey()) return false;
+    setStepsView(v);
+    return true;
+  });
   for (const b of el.querySelectorAll("[data-range]")) {
     b.addEventListener("click", () => { const from = pillAt(el); setStepsView(b.dataset.range); renderSteps(el); slidePill(el, from); window.scrollTo(0, 0); });
   }
@@ -105,9 +114,24 @@ function zoomSteps(el, newest, steps, today) {
 /** The bars in view changed: redo the summary and move the average line. */
 function showStepsWindow(el, box, visible, today) {
   const w = windowStats(visible, today);
-  $("#stepsHead", el).innerHTML = stepsHead(w, StepsView.range);
-  $("#stepsSum", el).innerHTML = stepsDetails(w, StepsView.range);
+  setStepsHead($("#stepsHead", el), stepsHead(w, StepsView.range));
   setAvgLine(box, w.average);
+  const sum = () => { $("#stepsSum", el).innerHTML = stepsDetails(w, StepsView.range); };
+  clearTimeout(box._sumT);
+  if (!box._sumShown) { box._sumShown = true; sum(); } // the first time at once: the page is being drawn
+  else box._sumT = setTimeout(sum, 150); // while scrolling the tiles are off screen: once it slows down is soon enough
+}
+
+/** The header above the bars: drawn once, then while scrolling only its dates and number change (cheaper). */
+function setStepsHead(head, html) {
+  if (!head.firstElementChild) { head.innerHTML = html; return; }
+  const tmp = document.createElement("div");
+  tmp.innerHTML = html;
+  for (const sel of [".daterange", ".sumbig .num"]) {
+    const now = head.querySelector(sel), next = tmp.querySelector(sel);
+    if (!now || !next) { head.innerHTML = html; return; }
+    if (now.innerHTML !== next.innerHTML) now.innerHTML = next.innerHTML;
+  }
 }
 
 /** Days: once scrolling has come to rest, the rightmost day in view is the one shown below. */

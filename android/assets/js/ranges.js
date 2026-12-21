@@ -194,17 +194,19 @@ function renderOff(state, change, render, box) {
 }
 
 /**
- * The next range's page beside the current one, under the chips: it comes along with the finger. Drawn in
- * place (off to the side), so its bars and dates are laid out as for real; its own title and chips are left out.
+ * The page for another range beside the current one, under the chips, hidden until a swipe shows it. Drawn in
+ * place (off to the side, clipped to no height), so its bars and dates are laid out as for real; its own title
+ * and chips are left out.
  */
-function showPeek(el, peek, range, x) {
+function buildPeek(el, peek, range, dir) {
   const body = swipeBody(el);
   if (!body.length) return null;
   const layer = document.createElement("div");
-  layer.className = "swpeek";
+  layer.className = "swpeek off";
+  layer.setAttribute("aria-hidden", "true"); // drawn ahead and hidden: nothing to describe
   el.style.position = "relative";
   el.appendChild(layer);
-  moveBody([layer], x);
+  moveBody([layer], dir * (el.clientWidth || window.innerWidth));
   peek(range, layer);
   const c = layer.querySelector(".chips");
   for (let n = c; n; ) { const p = n.previousElementSibling; n.remove(); n = p; }
@@ -214,21 +216,142 @@ function showPeek(el, peek, range, x) {
 }
 
 /**
+ * After a page is drawn: its neighbours (the range before and after) are drawn too, in a quiet moment, so a
+ * swipe only has to slide them in. Drawing the page again (innerHTML) throws them away with it.
+ */
+function preparePeeks(el, keep) {
+  const sw = el._swipe;
+  if (!sw || !sw.peek) return;
+  clearTimeout(sw.wait);
+  sw.gen = (sw.gen || 0) + 1;
+  const kept = new Set(Object.values(keep || {}));
+  for (const l of Object.values(sw.peeks || {})) if (l && l.classList.contains("swpeek") && !kept.has(l)) l.remove(); // out of date
+  sw.peeks = { ...(keep || {}) };
+  const gen = sw.gen, todo = [1, -1].filter((d) => !sw.peeks[d]);
+  const next = () => {
+    if (gen !== sw.gen || !todo.length) return;
+    whenQuiet(() => { if (gen === sw.gen) { buildPeek1(el, todo.shift()); next(); } }); // one page at a time
+  };
+  next();
+}
+
+/** Draws the neighbour on one side (dir 1 or -1) of the page's range, hidden, for a swipe. */
+function buildPeek1(el, dir) {
+  const sw = el._swipe, r = sw.ranges[sw.ranges.indexOf(sw.get()) + dir];
+  if (el.hidden) { sw.pending = true; return; } // another page is on screen: drawn when this one is shown again
+  sw.pending = false;
+  if (r && el.isConnected && el.querySelector(".chips.pills")) sw.peeks[dir] = buildPeek(el, sw.peek, r, dir);
+}
+
+// Drawing a page ahead takes a whole frame or more on the phone, so it waits for a quiet moment: no finger on
+// the screen for a short while (long enough for a swipe's slide to end, short enough to be ready for the next
+// swipe), and the browser idle (or a moment later: some browsers rarely report idle).
+const Quiet = { last: 0, down: 0 };
+for (const t of ["touchstart", "touchmove", "touchend", "touchcancel", "wheel"]) {
+  document.addEventListener(t, (e) => { Quiet.last = performance.now(); Quiet.down = e.touches ? e.touches.length : 0; }, { capture: true, passive: true });
+}
+const QUIET_MS = 300;
+
+/** Calls fn once nothing was touched for QUIET_MS and the browser is idle. */
+function whenQuiet(fn) {
+  const idle = window.requestIdleCallback || ((f) => setTimeout(() => f({ timeRemaining: () => 50 }), 50));
+  const wait = Math.max(QUIET_MS - (performance.now() - Quiet.last), 50);
+  setTimeout(() => idle(() => {
+    if (Quiet.down || performance.now() - Quiet.last < QUIET_MS) whenQuiet(fn); // touched meanwhile: wait again
+    else fn();
+  }, { timeout: 300 }), wait);
+}
+
+/**
+ * Going on to the neighbour that was drawn ahead: it becomes the page under the chips, as it is, instead of the
+ * page being drawn again (the slow part of a swipe, and the title would blink). adopt(range, layer) switches
+ * the page's state to it, or says no when the drawing is out of date (then the page is drawn again).
+ */
+function keepPeek(el, layer, range, dir) {
+  const sw = el._swipe;
+  if (!sw.adopt(range, layer)) return false;
+  const back = stashBody(el, layer._key, -dir); // the page you came from: the neighbour on the other side now
+  for (const d of [1, -1]) { const l = sw.peeks && sw.peeks[d]; if (l && l !== layer) l.remove(); }
+  layer.classList.remove("swpeek", "off");
+  layer.classList.add("swbody");
+  layer.removeAttribute("aria-hidden");
+  layer.style.top = "";
+  const c = el.querySelector(".chips.pills"), i = sw.ranges.indexOf(range);
+  keepScroll(layer, () => c.after(layer)); // first after the chips, so the page's own lookups (#ids) find this one
+  for (const b of c.querySelectorAll("[data-range]")) b.classList.toggle("on", b.dataset.range === range);
+  c.style.setProperty("--i", i);
+  preparePeeks(el, back ? { [-dir]: back } : null);
+  return true;
+}
+
+/** Runs move (which moves parts of `root` elsewhere on the page) and puts the sideways scrollers in it back
+ * where they were: a moved element starts at the beginning again (bars back at your first day). */
+function keepScroll(root, move) {
+  const was = [...root.querySelectorAll(".sbars, .hscroll, .actfilter")].map((b) => [b, b.scrollLeft]);
+  move();
+  for (const [b, x] of was) if (b.scrollLeft !== x) b.scrollLeft = x;
+}
+
+/** Moves the page under the chips into a hidden layer to the side (dir), to be swiped back to. A page that was
+ * itself kept from a swipe is that layer already (never wrapped again: nested pages would find each other's parts). */
+function stashBody(el, key, dir) {
+  const parts = swipeBody(el);
+  if (!parts.length) return null;
+  const top = parts[0].getBoundingClientRect().top - el.getBoundingClientRect().top;
+  let layer = parts.length === 1 && parts[0].classList.contains("swbody") ? parts[0] : null;
+  moveBody(parts, 0);
+  keepScroll(el, () => {
+    if (layer) layer.classList.remove("swbody");
+    else {
+      layer = document.createElement("div");
+      for (const p of parts) layer.appendChild(p);
+    }
+    layer.classList.add("swpeek", "off");
+    el.appendChild(layer);
+  });
+  layer.setAttribute("aria-hidden", "true");
+  layer._key = key;
+  layer.style.top = `${top}px`;
+  moveBody([layer], dir * (el.clientWidth || window.innerWidth));
+  return layer;
+}
+
+/** Something on the page changed that its neighbours show too (a day picked): draws them again. */
+function refreshPeeks(el) {
+  const page = el.classList.contains("swbody") ? el.parentElement : el;
+  if (page._swipe) preparePeeks(page);
+}
+
+/** The neighbour's page for this direction: the one drawn ahead, else drawn now. */
+function takePeek(el, dir, range) {
+  const sw = el._swipe;
+  let layer = sw.peeks && sw.peeks[dir];
+  if (!layer || !layer.isConnected) layer = buildPeek(el, sw.peek, range, dir);
+  if (layer) layer.classList.remove("off");
+  return layer;
+}
+
+/**
  * Swipe sideways on the page to go to the next or previous range chip (Days, Weeks, Months, ...), as
  * with tabs: the page under the chips follows the finger with the next range's page beside it (drawn by
- * peek(range), a detached element), and the chips' highlight moves along. Let go past a quarter of the
+ * peek(range, into), ahead of time), and the chips' highlight moves along. Let go past a quarter of the
  * screen, or with a flick, and it goes on; else it springs back. Not on charts with a swipe of their own.
- * Listens once per page; get() is the range now, go(range, dir) switches to it.
+ * Called on every drawing of the page: it listens once, and prepares the neighbours each time.
+ * get() is the range now, go(range, dir) switches to it.
  */
-function swipeRanges(el, ranges, get, go, peek) {
+function swipeRanges(el, ranges, get, go, peek, adopt) {
+  if (el.classList.contains("swpeek") || el.classList.contains("swbody")) return; // a neighbour drawn ahead: no swiping of its own
+  el._swipe = Object.assign(el._swipe || {}, { ranges, get, go, peek, adopt });
+  preparePeeks(el);
   if (el.dataset.rangeSwipe) return;
   el.dataset.rangeSwipe = "1";
-  let x0 = null, y0 = 0, t0 = 0, side = false, i0 = 0, layer = null, layerDir = 0;
+  const sw = el._swipe;
+  let x0 = null, y0 = 0, t0 = 0, side = false, i0 = 0, layer = null, layerDir = 0, parts = [];
   const W = () => el.clientWidth || window.innerWidth;
-  const dropPeek = () => { if (layer) layer.remove(); layer = null; layerDir = 0; };
+  const hidePeek = () => { if (layer) { layer.classList.add("off"); moveBody([layer], layerDir * W()); } layer = null; layerDir = 0; };
   el.addEventListener("touchstart", (e) => {
     x0 = e.touches.length === 1 && !e.target.closest(OWN_SWIPE) ? e.touches[0].clientX : null;
-    y0 = e.touches[0].clientY; t0 = e.timeStamp; side = false; i0 = ranges.indexOf(get());
+    y0 = e.touches[0].clientY; t0 = e.timeStamp; side = false; i0 = sw.ranges.indexOf(sw.get());
   }, { passive: true });
   el.addEventListener("touchmove", (e) => {
     if (x0 === null) return;
@@ -237,15 +360,16 @@ function swipeRanges(el, ranges, get, go, peek) {
       if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) { x0 = null; return; } // scrolling the page
       if (Math.abs(dx) < 12) return;
       side = true;
+      parts = swipeBody(el);
     }
     const c = el.querySelector(".chips.pills");
     if (!c) return;
-    const dir = dx < 0 ? 1 : -1, next = ranges[i0 + dir], w = W();
+    const dir = dx < 0 ? 1 : -1, next = sw.ranges[i0 + dir], w = W();
     const x = next ? Math.max(-w, Math.min(w, dx)) : dx * 0.2; // nothing further: it only gives a little
     c.classList.add("drag");
     c.style.setProperty("--i", (i0 - x / w).toFixed(3));
-    if (next && peek && layerDir !== dir) { dropPeek(); layer = showPeek(el, peek, next, x + dir * w); layerDir = dir; }
-    moveBody(swipeBody(el), x);
+    if (next && sw.peek && layerDir !== dir) { hidePeek(); layer = takePeek(el, dir, next); layerDir = dir; }
+    moveBody(parts, x);
     if (layer) moveBody([layer], x + dir * w);
   }, { passive: true });
   el.addEventListener("touchend", (e) => {
@@ -255,20 +379,21 @@ function swipeRanges(el, ranges, get, go, peek) {
     const c = el.querySelector(".chips.pills"), from = pillAt(el), w = W(), ms = 260 * animScale();
     if (c) c.classList.remove("drag");
     const dir = dx < 0 ? 1 : -1, i = i0 + dir;
-    if (side && (Math.abs(dx) >= w * 0.25 || fast) && i >= 0 && i < ranges.length) {
-      dropPeek();
-      go(ranges[i], dir);
+    if (side && (Math.abs(dx) >= w * 0.25 || fast) && i >= 0 && i < sw.ranges.length) {
+      const kept = layer && sw.adopt && keepPeek(el, layer, sw.ranges[i], dir);
+      layer = null; layerDir = 0;
+      if (!kept) sw.go(sw.ranges[i], dir); // draws the page again, which also clears the old neighbours
       slidePill(el, from);
-      const parts = swipeBody(el); // the new page carries on from where its preview was
-      if (!ms) return;
-      moveBody(parts, dx + dir * w);
+      const now = swipeBody(el); // the new page carries on from where its preview was
+      if (!ms) { moveBody(now, 0); return; } // no animations: straight in place
+      moveBody(now, dx + dir * w);
       void el.offsetWidth;
-      moveBody(parts, 0, ms);
-      setTimeout(() => moveBody(parts, 0), ms + 30);
+      moveBody(now, 0, ms);
+      setTimeout(() => moveBody(now, 0), ms + 30);
     } else if (side) { // not far enough: back to its chip
       if (c) c.style.setProperty("--i", i0);
-      moveBody(swipeBody(el), 0, ms);
-      if (layer) { const l = layer; moveBody([l], dir * w, ms); layer = null; layerDir = 0; setTimeout(() => l.remove(), ms + 30); }
+      moveBody(parts, 0, ms);
+      if (layer) { const l = layer, d = layerDir; moveBody([l], d * w, ms); layer = null; layerDir = 0; setTimeout(() => l.classList.add("off"), ms + 30); }
     }
   }, { passive: true });
 }

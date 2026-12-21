@@ -24,8 +24,26 @@ function scrollBars(id, items, opts) {
   if (opts.tickFmt) BAR_FMT[id] = opts.tickFmt;
   const data = `data-h="${h}" data-lo="${lo}" data-base="${base}" data-goal="${opts.goal || 0}" data-fixed="${opts.fixedMax || 0}"${opts.boxes ? ` data-boxes="1"` : ""}${opts.allLabels ? ` data-all="1"` : ""}${opts.step ? ` data-step="${opts.step}"` : ""}${opts.zero ? ` data-zero="1"` : ""}${opts.perView ? ` data-per="${Math.min(opts.perView, Math.max(items.length, 1))}"` : ""}`;
   const gap = opts.gap ? ` style="gap:${opts.gap}px"` : "";
-  return `<div class="sbwrap${opts.tickFmt ? " ticked" : ""}"><div class="tlabels"></div><div class="sbars" id="${id}" ${data} style="height:${h + base + 25}px;--colw:${opts.width || 42}px">
+  // One description for the whole chart (role img makes the bars inside it plain): the phone's accessibility
+  // services would otherwise describe every bar again after each change, a big part of a frame with years of bars
+  return `<div class="sbwrap${opts.tickFmt ? " ticked" : ""}" role="img" aria-label="${esc(opts.label || "Bar chart; the numbers are above and below it")}"><div class="tlabels"></div><div class="sbars" id="${id}" ${data} style="height:${h + base + 25}px;--colw:${opts.width || 42}px">
     <div class="track"${gap}><div class="tlines"></div>${opts.goal ? `<div class="goal"></div>` : ""}${opts.avg ? `<div class="avg" hidden></div>` : ""}${cols}</div></div></div>`;
+}
+
+/**
+ * Sizes the bars from two screens before a to two after b that are not on the row's current scale yet. Only
+ * those in view (a..b) glide to their new height; the others just take it (class "still": no transition), so
+ * the phone animates a screen of bars, not five.
+ */
+function sizeNearBars(box, a, b) {
+  const bars = box._bars, span = b - a + 1, still = [];
+  for (let i = Math.max(0, a - 2 * span), end = Math.min(bars.length - 1, b + 2 * span); i <= end; i++) {
+    if (bars[i]._scale === box._scale) continue;
+    if (i < a || i > b) { bars[i].classList.add("still"); still.push(bars[i]); }
+    sizeBar(box, bars[i], box._minPill);
+    bars[i]._scale = box._scale;
+  }
+  if (still.length) requestAnimationFrame(() => { for (const el of still) el.classList.remove("still"); });
 }
 
 /** Height in px of a value on the row's current scale. */
@@ -35,16 +53,21 @@ function barHeight(box, v) {
   return v > lo ? Math.min(h, Math.max(3, Math.round(((v - lo) / (max - lo)) * h))) : 0;
 }
 
-/** Scales the row to the bars a..b (indexes) in view: bar heights, goal line and grid lines. */
+/**
+ * Scales the row to the bars a..b (indexes) in view: bar heights, goal line and grid lines. Only the bars in and
+ * near view are sized (sizeNearBars); the others when they come near. Sizing every bar of years of days at
+ * each new scale is what made scrolling stutter.
+ */
 function rescaleBars(box, a, b) {
-  const bars = box.querySelectorAll(".col .b"), d = box.dataset, base = Number(d.base);
+  const bars = box._bars || (box._bars = box.querySelectorAll(".col .b")), d = box.dataset, base = Number(d.base);
   let top = Math.max(Number(d.lo) + 1, Number(d.goal));
   for (let i = a; i <= b && i < bars.length; i++) top = Math.max(top, Number(bars[i].dataset.v));
   const max = Number(d.fixed) || top * 1.1, old = Number(d.max);
-  if (old && Math.abs(max - old) / old < 0.04) return; // hardly changed: leave the bars where they are
+  if (old && Math.abs(max - old) / old < 0.04) { sizeNearBars(box, a, b); return; } // hardly changed: the scale stays
   d.max = max;
-  const minPill = d.boxes ? 4 : Math.min(14, bars.length ? bars[0].getBoundingClientRect().width || 14 : 14); // read once, not per bar
-  for (const el of bars) sizeBar(box, el, minPill);
+  box._scale = (box._scale || 0) + 1;
+  if (!box._minPill) box._minPill = d.boxes ? 4 : Math.min(14, bars.length ? bars[0].getBoundingClientRect().width || 14 : 14); // read once, not per bar
+  sizeNearBars(box, a, b);
   const goal = box.querySelector(".goal");
   if (goal) goal.style.bottom = `${base + barHeight(box, Number(d.goal))}px`;
   const ticks = (d.zero ? [0] : []).concat(niceTicks(Number(d.lo), Number(d.max), Number(d.fixed) > 0)), fmt = BAR_FMT[box.id];
@@ -84,6 +107,20 @@ function sizeBar(box, el, minPill) {
 
 /** Exact left edge of a bar within the row's scroll area (offsetLeft rounds to whole pixels). */
 function colLeft(box, col) { return col.getBoundingClientRect().left - box.getBoundingClientRect().left + box.scrollLeft; }
+
+/**
+ * Where the bars stand, worked out instead of measured: they are all as wide, with the same gap, so the first
+ * bar and the step to the next say where every bar is. Measuring each one (hundreds, years of days) is what
+ * made drawing the row slow. {x0, slot, w, n}; fitBars makes it be worked out again.
+ */
+function barGeom(box) {
+  if (box._geom) return box._geom;
+  const cols = box.querySelectorAll(".col"), n = cols.length;
+  if (!n) return { x0: 0, slot: 1, w: 0, n: 0 };
+  const w = cols[0].getBoundingClientRect().width, x0 = colLeft(box, cols[0]);
+  const slot = n > 1 ? colLeft(box, cols[1]) - x0 : w;
+  return (box._geom = { x0, slot: slot || 1, w, n });
+}
 
 /** Two to four round values between lo and max for grid lines: 50/60/70, 5k/10k/15k; with `upTo`, max itself too. */
 function niceTicks(lo, max, upTo) {
@@ -127,6 +164,8 @@ function fitBars(box) {
   const w = (room - gap * (n - 1)) / n;
   box.style.setProperty("--colw", `${w}px`);
   box.style.setProperty("--bw", w < 12 ? "80%" : "46%");
+  box._geom = null;
+  box._minPill = 0; // the bar width changed: read it again
   thinLabels(box, w + gap);
 }
 
@@ -144,19 +183,27 @@ function thinLabels(box, slot) {
 function onPinch(box, onZoom) {
   let d0 = 0, steps = 0;
   const dist = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
-  box.addEventListener("touchstart", (e) => { if (e.touches.length === 2) { d0 = dist(e.touches); steps = 0; } }, { passive: true });
-  box.addEventListener("touchmove", (e) => {
+  // Listening to finger moves in a way that can stop scrolling (passive: false) makes every scroll wait for the
+  // app, frame by frame (60 fps at most on a 120 Hz screen): so only while two fingers are down.
+  const move = (e) => {
     if (e.touches.length !== 2 || !d0) return;
     e.preventDefault();
     const r = dist(e.touches) / d0;
     if (r < 0.72) { steps++; d0 = dist(e.touches); } else if (r > 1.38) { steps--; d0 = dist(e.touches); }
-  }, { passive: false });
+  };
+  box.addEventListener("touchstart", (e) => {
+    if (e.touches.length !== 2) return;
+    d0 = dist(e.touches); steps = 0;
+    box.addEventListener("touchmove", move, { passive: false });
+  }, { passive: true });
   box.addEventListener("touchend", (e) => {
     if (!d0 || e.touches.length >= 2) return;
+    box.removeEventListener("touchmove", move, { passive: false });
     const s = steps;
     d0 = 0; steps = 0;
     if (s) onZoom(s);
   }, { passive: true });
+  box.addEventListener("touchcancel", () => { box.removeEventListener("touchmove", move, { passive: false }); d0 = 0; steps = 0; }, { passive: true });
 }
 
 /**
@@ -167,19 +214,12 @@ function snapBars(box) {
   let touching = false, timer = 0;
   const settle = () => {
     if (touching) return;
-    const pad = parseFloat(getComputedStyle(box.querySelector(".track")).paddingLeft);
-    const cols = box.querySelectorAll(".col");
-    const x = box.scrollLeft + pad, max = box.scrollWidth - box.clientWidth;
-    let best = null;
-    let bestL = 0;
+    const g = barGeom(box);
+    if (!g.n) return;
+    const pad = g.x0, x = box.scrollLeft + pad, max = box.scrollWidth - box.clientWidth;
     const step = Number(box.dataset.step) || 1;
-    cols.forEach((c, i) => {
-      if (i % step) return;
-      const l = colLeft(box, c);
-      if (!best || Math.abs(l - x) < Math.abs(bestL - x)) { best = c; bestL = l; }
-    });
-    if (!best) return;
-    const target = Math.min(max, Math.max(0, bestL - pad));
+    const i = Math.max(0, Math.min(Math.floor((g.n - 1) / step) * step, Math.round((x - g.x0) / (g.slot * step)) * step)); // the nearest bar (a step's first)
+    const target = Math.min(max, Math.max(0, g.x0 + i * g.slot - pad));
     if (Math.abs(target - box.scrollLeft) > 1) box.scrollTo({ left: target, behavior: "smooth" });
   };
   const later = () => { clearTimeout(timer); timer = setTimeout(settle, 120); };
@@ -196,14 +236,14 @@ function selectBar(box, key) {
 
 /** Calls onView(first, last), the indexes of the bars in view, now and whenever scrolling changes them. */
 function watchBarsInView(box, onView) {
-  const mids = [...box.querySelectorAll(".col")].map((c) => colLeft(box, c) + c.getBoundingClientRect().width / 2);
   let prev = "", queued = false;
   const check = () => {
     queued = false;
-    const a = box.scrollLeft, b = a + box.clientWidth;
-    let first = mids.findIndex((m) => m >= a), last = first;
-    while (last + 1 < mids.length && mids[last + 1] <= b) last++;
-    if (first < 0 || mids[first] > b || `${first}:${last}` === prev) return;
+    const g = barGeom(box), a = box.scrollLeft, b = a + box.clientWidth, mid = (i) => g.x0 + i * g.slot + g.w / 2;
+    if (!g.n) return;
+    const first = Math.max(0, Math.ceil((a - g.x0 - g.w / 2) / g.slot)); // the first bar whose middle is in view
+    const last = Math.min(g.n - 1, Math.floor((b - g.x0 - g.w / 2) / g.slot));
+    if (first >= g.n || mid(first) > b || last < first || `${first}:${last}` === prev) return;
     prev = `${first}:${last}`;
     onView(first, last);
   };

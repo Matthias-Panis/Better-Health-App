@@ -8,6 +8,7 @@ const HeartView = { view: "week", anchor: null, day: null, line: "avg" }; // anc
 const HEART_VIEWS = ["week", "month", "year"];
 
 function renderHeart(el, opts) {
+  if (el.classList.contains("swbody")) el = el.parentElement; // a page kept from a swipe: draw the whole page
   const today = todayStr();
   if (opts && opts.entered) { HeartView.view = "week"; HeartView.anchor = HeartView.day = today; }
   if (!HeartView.anchor || HeartView.anchor > today) HeartView.anchor = today;
@@ -18,7 +19,7 @@ function renderHeart(el, opts) {
   }
   const items = heartSlotValues(heartStripSlots(HeartView.view, today), today), days = HeartView.view !== "year";
   el.innerHTML = tabBar("Heart rate") + rangeChips(HeartView.view, HEART_VIEWS) + `<div class="hhead" id="heartHead"><div id="heartHeadIn"></div>${heartLineChips()}</div>` +
-    `<div class="hchartbox grow" id="heartChart">${heartStripBox()}</div>` + heartLegend() +
+    `<div class="hchartbox grow" id="heartChart" role="img" aria-label="Heart rate per day: lowest to highest, with the average">${heartStripBox()}</div>` + heartLegend() +
     `<div id="heartDay">${days ? heartDayCard(HeartView.day, today) : ""}</div>` + `<div class="card sumcard" id="heartSum"></div>` +
     datePicker("heartPick", firstHeartDay(today), today, HeartView.anchor);
   bindHeartControls(el, today);
@@ -74,6 +75,7 @@ function setHeartLine(el, line, today) {
   box.classList.remove("grow");
   st.scale = null; st.a = -1; // redraw with the new line and its scale
   heartStripMoved(el, today);
+  refreshPeeks(el);
 }
 
 /** The tiles for the period shown. */
@@ -98,7 +100,12 @@ function bindHeartControls(el, today) {
     b.addEventListener("click", () => { const from = pillAt(el); setHeartView(el, b.dataset.range); slidePill(el, from); });
   }
   swipeRanges(el, HEART_VIEWS, () => HeartView.view, (v) => setHeartView(el, v),
-    (v, box) => renderOff(HeartView, () => { HeartView.view = v; HeartView.anchor = HeartView.day; }, renderHeart, box));
+    (v, box) => { box._key = heartPeekKey(); renderOff(HeartView, () => { HeartView.view = v; HeartView.anchor = HeartView.day; }, renderHeart, box); },
+    (v, box) => { // the page drawn ahead is kept when nothing changed since
+      if (box._key !== heartPeekKey()) return false;
+      HeartView.view = v; HeartView.anchor = HeartView.day;
+      return true;
+    });
   for (const b of el.querySelectorAll("[data-line]")) b.addEventListener("click", () => setHeartLine(el, b.dataset.line, today));
   $("#heartHead", el).addEventListener("click", (e) => {
     const s = e.target.closest("[data-step]");
@@ -109,6 +116,9 @@ function bindHeartControls(el, today) {
   $("#heartDay", el).addEventListener("click", (e) => { const t = e.target.closest("[data-hour]"); if (t) showHourRead($("#heartDay", el), HeartView.day, Number(t.dataset.hour)); });
   $("#heartPick", el).addEventListener("change", (e) => { if (e.target.value) { HeartView.anchor = HeartView.day = e.target.value; renderHeart(el); } });
 }
+
+/** What a page drawn ahead depends on, besides the range. */
+function heartPeekKey() { return [HeartView.day, HeartView.line, todayStr(), Store.data.heartV || 0, Object.keys(Store.data.heart || {}).length].join("|"); }
 
 function setHeartView(el, view) { HeartView.view = view; HeartView.anchor = HeartView.day; renderHeart(el); }
 
@@ -130,6 +140,7 @@ function tapHeartSlot(el, key, today) {
   for (const r of el.querySelectorAll("#heartChart .on")) r.classList.remove("on");
   for (const r of el.querySelectorAll(`#heartChart [data-k="${key}"]`)) r.classList.add("on");
   $("#heartDay", el).innerHTML = heartDayCard(key, today);
+  refreshPeeks(el);
 }
 
 registerPage("pHeart", renderHeart);

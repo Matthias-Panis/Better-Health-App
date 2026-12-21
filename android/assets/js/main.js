@@ -23,9 +23,10 @@ window.onHealthData = function (res) {
   if (!Store.data.stepsHistory && Store.perms !== "sample") Bridge.stepsHistory(res.since);
   if (Store.perms === "sample") attachSampleRoute();
   renderAll();
+  retryPendingGpx();
   startBackfill();
   stravaImport();
-  if (res.errors && res.errors.length && Store.perms !== "sample") toast("Some data could not be read: see Settings › Debug");
+  if (res.errors && res.errors.length && Store.perms !== "sample") toast(Store.settings.debug ? "Some data could not be read: see Settings › Debug" : "Some data could not be read. Check the app's access in Health Connect.");
 };
 
 /** All steps from before the synced period (read once): fills in days not known yet. */

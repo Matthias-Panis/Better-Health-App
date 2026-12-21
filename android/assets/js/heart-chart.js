@@ -42,8 +42,8 @@ const HEART_H = 210, HEART_T = 8, HEART_B = 24, HEART_R = 32; // the scale on th
 
 function heartY(sc) { return (v) => HEART_T + (1 - (v - sc.lo) / (sc.hi - sc.lo)) * (HEART_H - HEART_T - HEART_B); }
 
-/** The whole row as SVG, `slot` px a slot, on scale sc; `selected` marks a slot, and each slot is tappable (data-key). */
-function heartStripSvg(items, line, selected, slot, sc) {
+/** The row as SVG, `slot` px a slot, on scale sc; `selected` marks a slot, and each slot is tappable (data-key). With view {x, w}, only that part shows. */
+function heartStripSvg(items, line, selected, slot, sc, view) {
   const W = slot * items.length, H = HEART_H, x = (i) => slot * (i + 0.5), y = heartY(sc);
   const bw = Math.max(3, Math.min(10, slot * 0.45));
   let grid = "";
@@ -52,8 +52,9 @@ function heartStripSvg(items, line, selected, slot, sc) {
   const bars = items.map((it, i) => !it.hi ? "" : `<rect class="hb${on(it)}" data-k="${it.key}" x="${x(i) - bw / 2}" y="${y(it.hi)}" width="${bw}" height="${Math.max(bw, y(it.lo) - y(it.hi))}" rx="${bw / 2}"/>`).join("");
   const labels = items.map((it, i) => (it.label ? `<text class="ht${on(it)}" data-k="${it.key}" x="${x(i)}" y="${H - 6}" text-anchor="middle">${it.label}</text>` : "")).join("");
   const lines = line === "rest" ? heartLine(items, "rest", x, y, "hl") + heartLine(items, "night", x, y, "hl night") : heartLine(items, "avg", x, y, "hl");
-  const taps = items.map((it, i) => `<rect class="htap" data-key="${it.key}" x="${x(i) - slot / 2}" y="0" width="${slot}" height="${H}"><title>${esc(heartSlotLabel(it))}</title></rect>`).join("");
-  return `<svg class="hchart" width="${W}" height="${H}" role="img" aria-label="Heart rate per ${slot && items[0] && items[0].dates.length > 1 ? "month" : "day"}">${grid}${bars}${lines}${labels}${taps}</svg>`;
+  const taps = items.map((it, i) => `<rect class="htap" data-key="${it.key}" x="${x(i) - slot / 2}" y="0" width="${slot}" height="${H}"/>`).join("");
+  const size = view ? `width="${view.w}" height="${H}" viewBox="${view.x} 0 ${view.w} ${H}"` : `width="${W}" height="${H}"`; // view: only part of it shows
+  return `<svg class="hchart" ${size} role="img" aria-label="Heart rate per ${slot && items[0] && items[0].dates.length > 1 ? "month" : "day"}">${grid}${bars}${lines}${labels}${taps}</svg>`;
 }
 
 /** The scale's numbers, in their own strip on the right that stays put while the row scrolls. */
@@ -77,7 +78,3 @@ function heartLine(items, key, x, y, cls) {
   return `<path class="${cls}" d="${d}"/>${dots}`;
 }
 
-function heartSlotLabel(it) {
-  const when = it.dates.length === 1 ? fmtDay(it.key) : monthSpan(it.dates[0], it.dates[it.dates.length - 1]);
-  return it.hi ? `${when}: awake ${it.lo}–${it.hi}, average ${it.avg}, resting ${it.rest || "–"} awake, ${it.night || "–"} asleep` : `${when}: not measured`;
-}

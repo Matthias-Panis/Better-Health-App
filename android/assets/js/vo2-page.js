@@ -43,7 +43,7 @@ function renderVo2(el) {
     el.innerHTML = bar + `<div class="card"><div class="empty">No estimate yet. ${esc(vo2Missing() || "Record a run of 20 minutes and 3 km or more with your watch.")}</div></div>` + vo2HowCard();
     return;
   }
-  el.innerHTML = bar + vo2Hero(v, estimated) + vo2ChartCard(v) + (estimated ? vo2RunsCard() + vo2HowCard() : "");
+  el.innerHTML = bar + vo2Hero(v, estimated) + vo2ChartCard(v) + vo2RunsCard(estimated) + (estimated ? vo2HowCard() : "");
   bindVo2Chart(el, v);
 }
 
@@ -59,7 +59,8 @@ function vo2Hero(v, estimated) {
 }
 
 /** The runs behind the estimate, each with its own value; tap one to open it. */
-function vo2RunsCard() {
+/** The runs of the last 6 weeks with their own estimate: what the estimate is made of, or beside the watch's value. */
+function vo2RunsCard(estimated) {
   const used = vo2RunsUsed();
   if (!used.length) return "";
   const row = ({ s, v }) => {
@@ -68,8 +69,11 @@ function vo2RunsCard() {
       <span><b>${esc(fmtDay(localDate(s.start)))}</b><small class="num">${fmtKm(s.distance)} km · ${fmtPace(min * 60 / (s.distance / 1000))} /km · ${Math.round(s.avgHr)} bpm</small></span>
       <span class="r"><b class="num">${v.toFixed(1)}</b><small>this run</small></span></button>`;
   };
-  return `<div class="card"><div class="head"><h2>Runs it is made of</h2><span class="small mute">last 6 weeks</span></div>
-    <div class="small mute" style="margin-bottom:4px">The highest and lowest fifth are left out, the rest averaged. ${esc(vo2Missing())}</div>
+  const head = estimated ? "Runs it is made of" : "Your runs";
+  const note = estimated ? `The highest and lowest fifth are left out, the rest averaged. ${esc(vo2Missing())}`
+    : "Samsung updates its VO2 max only now and then. Each run's own estimate, worked out by this app from pace and heart rate, shows how that run went.";
+  return `<div class="card"><div class="head"><h2>${head}</h2><span class="small mute">last 6 weeks</span></div>
+    <div class="small mute" style="margin-bottom:4px">${note}</div>
     ${used.map(row).join("")}</div>`;
 }
 

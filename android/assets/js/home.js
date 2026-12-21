@@ -28,7 +28,7 @@ function renderHome(el) {
 function homeHeader(today) {
   return `<header class="home"><div><h1>Better Health</h1>${buildBadge()}</div>
     <div class="hbtns"><button id="syncBtn" class="round soft" aria-label="Sync with Health Connect">${icon("sync")}</button>
-</div></header>
+${shareBtn()}</div></header>
     <div class="status" id="syncStatus"></div>`;
 }
 

@@ -19,7 +19,8 @@ function renderSettings(el) {
       ${row("pInsightSet", "sparkle", "Suggestions", insightsOn() ? "On Home every day" : "Off")}
       ${row("pColorSet", "palette", "Colors", Store.settings.theme === "android" ? "Android" : "Colorful")}
     </div>
-    <div class="card menu">${row("pCheck", "bug", "Debug", "What the app reads, for a bug report")}</div>` + aboutCard();
+    ${Store.settings.debug ? `<div class="card menu">${row("pCheck", "bug", "Debug", "What the app reads, for a bug report")}</div>` : ""}` + aboutCard();
+  bindDebugUnlock(el);
 }
 
 function renderColorSet(el) {
@@ -56,7 +57,7 @@ function bindColorChips(el) {
 /** What the app is, and that your data stays here. */
 function aboutCard() {
   const v = Bridge.appInfo().version;
-  return `<div class="card brand"><span class="logo">${icon("heart")}</span><div><b>Better Health</b>
+  return `<div class="card brand" id="aboutCard"><span class="logo">${icon("heart")}</span><div><b>Better Health</b>
     <span>Your health data stays on this phone.${v && /^\d/.test(v) ? ` Version ${esc(v)}.` : ""}</span></div></div>`;
 }
 

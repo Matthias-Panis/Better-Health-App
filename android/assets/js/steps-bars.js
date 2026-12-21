@@ -24,7 +24,7 @@ function stepsItems(range, today, all) {
 /** The numbers for the bars in view, counting only days up to today. */
 function windowStats(items, today) {
   const span = items.flatMap((x) => x.dates), dates = span.filter((d) => d <= today);
-  const st = periodStats(stepValues(), dates, Store.settings.stepGoal, today);
+  const st = periodStats(dates.map((date) => ({ date, value: stepsOn(date) })), dates, Store.settings.stepGoal, today); // only the days in view: not a list of all your days at every scroll step
   const done = st.days.filter((d) => d.value > 0 && d.date < today);
   const fewest = done.reduce((a, d) => (!a || d.value < a.value ? d : a), null);
   return { ...st, n: dates.length, fewest, first: dates[0], last: dates[dates.length - 1],

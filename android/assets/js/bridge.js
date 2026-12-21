@@ -87,6 +87,16 @@ const Bridge = {
     try { return inApp && window.Android.animationScale ? Number(window.Android.animationScale()) : 1; } catch (e) { return 1; }
   },
 
+  /** Lets the PC record a performance timeline over adb (Debug › Show frame rate), or stops it. */
+  inspectable(on) {
+    try { if (inApp && window.Android.inspectable) window.Android.inspectable(!!on); } catch (e) { /* older app */ }
+  },
+
+  /** The screen's refresh rate in Hz now, or 0 (in a browser, or an older app). */
+  refreshRate() {
+    try { return inApp && window.Android.refreshRate ? Math.round(window.Android.refreshRate()) : 0; } catch (e) { return 0; }
+  },
+
   appInfo() {
     if (!inApp) return { version: "browser preview" };
     try { return JSON.parse(window.Android.appInfo()); } catch (e) { return {}; }

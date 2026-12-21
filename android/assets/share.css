@@ -1,0 +1,4 @@
+/* Share an image of a page (js/share.js): the button in the title bar, only on the pages that have a share image. */
+.bar .share{margin-left:auto}
+.bar .bart{min-width:0} /* a long workout title wraps instead of pushing the button off screen */
+main.page:not(#pHome):not(#pSteps):not(#pHeart):not(#pSleep):not(#pRun) [data-share]{display:none}

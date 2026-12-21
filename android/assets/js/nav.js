@@ -28,7 +28,11 @@ function showCurrent(opts, anim) {
   const id = current();
   for (const p of document.querySelectorAll("main.page")) p.hidden = p.id !== id;
   for (const t of document.querySelectorAll(".tab")) t.classList.toggle("on", t.dataset.tab === tabOf());
-  renderPage(id, opts);
+  const el = document.getElementById(id), isTab = !!document.querySelector(`.tab[data-tab="${id}"]`);
+  if (!(isTab && plainOpen(opts) && pageKept(el))) { // a tab page unchanged since: shown as it is
+    renderPage(id, opts);
+    if (isTab && opts && opts.entered && plainOpen(opts)) keepPage(el);
+  } else if (el._swipe && el._swipe.pending) preparePeeks(el); // its swipe pages were not drawn while hidden
   window.scrollTo(0, 0);
   if (anim) pageIn(document.getElementById(id), anim);
 }

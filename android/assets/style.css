@@ -203,6 +203,12 @@ table.t td:nth-child(2){text-align:right;font-weight:700;padding-left:8px}
 .sbars::-webkit-scrollbar{display:none}
 .sbars .track{position:relative;display:flex;align-items:flex-end;gap:8px;height:100%;padding:0;width:max-content}
 .sbars .col{flex:none;width:var(--colw,42px)}
+/* each bar is a closed box: one bar changing height (they animate to a new scale) never makes the phone lay out the whole row again. Not paint: labels may stick out. */
+.sbars .col{contain:size layout style}
+/* bars off screen are skipped (style, layout, paint); the clip margin keeps date labels wider than a slim bar */
+.sbars .col{content-visibility:auto;overflow-clip-margin:24px}
+#lifeBars .col{content-visibility:visible}
+.sbars .col .b.still,.sbars .col .b.still .mk{transition:none}
 /* slim rounded bars in one color; the selected one stands out; the scale follows the bars in view */
 .sbars .col .b{width:var(--bw,46%);border-radius:999px;background:var(--tealtx);transition:height calc(.25s*var(--anim,1)),margin-bottom calc(.25s*var(--anim,1))}
 .sbars .col .b.now{box-shadow:none}
@@ -590,7 +596,8 @@ main.page.in-fade{animation:pageFade calc(.22s*var(--anim,1)) ease-out}
 .chips.pills.drag .cpill-in{transition:none}
 .chips.pills .cpill-in span{flex:1;display:flex;align-items:center;justify-content:center;color:var(--tealtx);font-size:14px;font-weight:600;white-space:nowrap}
 .chips.five.pills .cpill-in span{font-size:13.5px}
-.swpeek{position:absolute;top:0;left:0;right:0;pointer-events:none}
+.swpeek{position:absolute;top:0;left:0;right:0;pointer-events:none;contain:layout style}
+.swpeek.off{visibility:hidden;height:0;overflow:hidden}
 .hscroll{margin-right:32px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;scroll-snap-type:x mandatory;overscroll-behavior-x:contain}
 .hscroll::-webkit-scrollbar{display:none}
 .hstrack{position:relative;height:210px}
@@ -598,3 +605,7 @@ main.page.in-fade{animation:pageFade calc(.22s*var(--anim,1)) ease-out}
 .hplot{position:absolute;inset:0}.hplot svg{position:absolute;left:0;top:0}
 .hscalebox{position:absolute;top:0;right:0;width:32px}
 .chips.small.pills .cpill-in span{font-size:13px}
+.hplot.rescale svg,.hscalebox.rescale svg{animation:fadeIn calc(.2s*var(--anim,1)) ease-out}
+.fpstag{position:fixed;top:calc(env(safe-area-inset-top,0px) + 6px);right:8px;z-index:9999;pointer-events:none;font:600 11px/1 system-ui,sans-serif;font-variant-numeric:tabular-nums;padding:5px 8px;border-radius:999px;background:rgba(0,0,0,.72);color:#9fe0a8}
+.fpstag.bad{color:#ff8a8a}
+.fpst td{font-size:12px;padding:4px 12px 4px 0;vertical-align:top;white-space:nowrap}.fpst td:last-child{white-space:normal}

@@ -113,6 +113,7 @@ const ICONS = {
   pulse: '<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
   home: '<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
   trend: '<path d="M3 17l6-6 4 4 8-8"/><path d="M14 7h7v7"/>',
+  share: '<circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M8.2 10.8l7.6-4.4M8.2 13.2l7.6 4.4"/>',
   sync: '<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>',
   back: '<path d="M15 18l-6-6 6-6"/>',
   next: '<path d="M9 18l6-6-6-6"/>',
@@ -147,11 +148,11 @@ function exerciseIcon(type, origin) {
 /** Back button + title bar for a sub page. */
 function pageBar(title, sub) {
   return `<div class="bar"><button class="round back" data-back aria-label="Back">${icon("back")}</button>
-    <div><h1>${esc(title)}</h1>${sub ? `<div class="sub">${esc(sub)}</div>` : ""}</div></div>`;
+    <div class="bart"><h1>${esc(title)}</h1>${sub ? `<div class="sub">${esc(sub)}</div>` : ""}</div>${shareBtn()}</div>`;
 }
 
 /** Title bar for a page reached from the tab bar (no back button). */
-function tabBar(title) { return `<div class="bar" style="padding-left:18px"><h1>${esc(title)}</h1></div>`; }
+function tabBar(title) { return `<div class="bar" style="padding-left:18px"><h1>${esc(title)}</h1>${shareBtn()}</div>`; }
 
 /** Calls back(key) when a bar with data-key inside `el` is tapped. */
 function onBarTap(el, back) {

@@ -51,7 +51,7 @@ function runTiles(s, route, track, detail) {
   const tiles = [];
   if (s.avgHr) tiles.push(statTile("Heart rate", Math.round(s.avgHr), "bpm avg", s.maxHr ? `max ${Math.round(s.maxHr)} bpm` : ""));
   if (s.kcal) tiles.push(statTile("Calories", fmtInt(s.kcal), "kcal", ""));
-  const vo2 = Store.data.vo2.length ? null : vo2OfRun(s);
+  const vo2 = vo2OfRun(s); // also with Samsung's VO2 max: it updates only now and then, this shows the run itself
   if (vo2) tiles.push(statTile("VO2 max", vo2.toFixed(1), "", "estimate from this run"));
   const cad = runCadence(s, detail);
   if (cad) tiles.push(statTile("Cadence", Math.round(cad.spm), "spm", cad.steps ? `${fmtInt(cad.steps)} steps` : ""));
