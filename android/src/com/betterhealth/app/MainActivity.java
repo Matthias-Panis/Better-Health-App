@@ -342,6 +342,11 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface public String themeColors() { return ThemeColors.json(MainActivity.this); }
 
+        /** The phone's animation speed (Developer options, or 0 with "Remove animations"): 1 is normal. */
+        @JavascriptInterface public float animationScale() {
+            return android.provider.Settings.Global.getFloat(getContentResolver(), android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f);
+        }
+
         /** "unsupported" below Android 14, otherwise a JSON object of granted permissions. */
         @JavascriptInterface
         public String hcPermissions() {

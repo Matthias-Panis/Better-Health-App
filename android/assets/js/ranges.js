@@ -131,30 +131,145 @@ function dayViewOf(level) { return level >= DAY_VIEWS.month ? "month" : "week"; 
 
 /** The view buttons; `on` is the view shown. */
 function rangeChips(on, views) {
-  const b = (v) => `<button data-range="${v}" class="${on === v ? "on" : ""}">${VIEW_LABELS[v]}</button>`;
-  return `<div class="chips">${views.map(b).join("")}</div>`;
+  return pillChips(on, views.map((v) => [v, VIEW_LABELS[v]]));
 }
 
 /**
- * Swipe sideways on the page to go to the next or previous range chip (Days, Weeks, Months, ...),
- * as with tabs. Not on the bar row, which scrolls through time itself. Listens once per page;
- * get() is the range now, go(range, dir) switches to it.
+ * Chips with one highlight (the pill) that slides between them and follows a swipe. items: [[value, label]];
+ * attr: the data attribute the buttons carry (data-range by default).
  */
-function swipeRanges(el, ranges, get, go) {
+function pillChips(on, items, attr = "range") {
+  const i = items.findIndex(([r]) => r === on);
+  const b = ([r, label]) => `<button data-${attr}="${r}" class="${on === r ? "on" : ""}">${label}</button>`;
+  if (i < 0) return `<div class="chips">${items.map(b).join("")}</div>`;
+  // The pill carries the labels again in the highlight color, shifted so they sit over the chips: as it slides,
+  // the color moves with it, half on one label and half on the next.
+  const copy = items.map(([, label]) => `<span>${label}</span>`).join("");
+  return `<div class="chips pills" style="--n:${items.length};--i:${i}">${items.map(b).join("")}<span class="cpill" aria-hidden="true"><span class="cpill-in">${copy}</span></span></div>`;
+}
+
+/** Where the pill of the page's range chips stands now (a fraction while dragged), or null. */
+function pillAt(el) {
+  const c = el.querySelector(".chips.pills");
+  return c ? parseFloat(c.style.getPropertyValue("--i")) : null;
+}
+
+/** After a redraw: the new pill starts where the old one was and slides to its chip. */
+function slidePill(el, from) {
+  const c = el.querySelector(".chips.pills");
+  if (!c || from == null) return;
+  const to = c.style.getPropertyValue("--i");
+  c.classList.add("drag");
+  c.style.setProperty("--i", from);
+  void c.offsetWidth;
+  c.classList.remove("drag");
+  c.style.setProperty("--i", to);
+}
+
+/** Charts that use a sideways swipe themselves (scroll through time, read, pinch): no range swipe there. */
+const OWN_SWIPE = ".sbars, #heartChart, .vplot, .tchart";
+
+/** What moves with the finger: everything on a page (or a rendered copy) under its range chips. */
+function swipeBody(el) {
+  const c = el.querySelector(".chips.pills");
+  const out = [];
+  for (let n = c && c.nextElementSibling; n; n = n.nextElementSibling) if (!n.classList.contains("swpeek")) out.push(n);
+  return out;
+}
+
+function moveBody(parts, x, ms = 0) {
+  for (const p of parts) {
+    p.style.transition = ms ? `transform ${ms}ms cubic-bezier(.2,.8,.2,1)` : "none";
+    p.style.transform = x ? `translateX(${x}px)` : "";
+  }
+}
+
+/**
+ * Draws the page for another range into `box`, without changing what is shown: the view's state is set
+ * for the render and put back after.
+ */
+function renderOff(state, change, render, box) {
+  const saved = JSON.parse(JSON.stringify(state));
+  try { change(); render(box); } finally { for (const k of Object.keys(state)) delete state[k]; Object.assign(state, saved); }
+}
+
+/**
+ * The next range's page beside the current one, under the chips: it comes along with the finger. Drawn in
+ * place (off to the side), so its bars and dates are laid out as for real; its own title and chips are left out.
+ */
+function showPeek(el, peek, range, x) {
+  const body = swipeBody(el);
+  if (!body.length) return null;
+  const layer = document.createElement("div");
+  layer.className = "swpeek";
+  el.style.position = "relative";
+  el.appendChild(layer);
+  moveBody([layer], x);
+  peek(range, layer);
+  const c = layer.querySelector(".chips");
+  for (let n = c; n; ) { const p = n.previousElementSibling; n.remove(); n = p; }
+  const first = layer.firstElementChild;
+  if (first) layer.style.top = (body[0].getBoundingClientRect().top - first.getBoundingClientRect().top) + "px";
+  return layer;
+}
+
+/**
+ * Swipe sideways on the page to go to the next or previous range chip (Days, Weeks, Months, ...), as
+ * with tabs: the page under the chips follows the finger with the next range's page beside it (drawn by
+ * peek(range), a detached element), and the chips' highlight moves along. Let go past a quarter of the
+ * screen, or with a flick, and it goes on; else it springs back. Not on charts with a swipe of their own.
+ * Listens once per page; get() is the range now, go(range, dir) switches to it.
+ */
+function swipeRanges(el, ranges, get, go, peek) {
   if (el.dataset.rangeSwipe) return;
   el.dataset.rangeSwipe = "1";
-  let x0 = null, y0 = 0;
+  let x0 = null, y0 = 0, t0 = 0, side = false, i0 = 0, layer = null, layerDir = 0;
+  const W = () => el.clientWidth || window.innerWidth;
+  const dropPeek = () => { if (layer) layer.remove(); layer = null; layerDir = 0; };
   el.addEventListener("touchstart", (e) => {
-    x0 = e.touches.length === 1 && !e.target.closest(".sbars") ? e.touches[0].clientX : null;
-    y0 = e.touches[0].clientY;
+    x0 = e.touches.length === 1 && !e.target.closest(OWN_SWIPE) ? e.touches[0].clientX : null;
+    y0 = e.touches[0].clientY; t0 = e.timeStamp; side = false; i0 = ranges.indexOf(get());
+  }, { passive: true });
+  el.addEventListener("touchmove", (e) => {
+    if (x0 === null) return;
+    const dx = e.touches[0].clientX - x0, dy = e.touches[0].clientY - y0;
+    if (!side) {
+      if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) { x0 = null; return; } // scrolling the page
+      if (Math.abs(dx) < 12) return;
+      side = true;
+    }
+    const c = el.querySelector(".chips.pills");
+    if (!c) return;
+    const dir = dx < 0 ? 1 : -1, next = ranges[i0 + dir], w = W();
+    const x = next ? Math.max(-w, Math.min(w, dx)) : dx * 0.2; // nothing further: it only gives a little
+    c.classList.add("drag");
+    c.style.setProperty("--i", (i0 - x / w).toFixed(3));
+    if (next && peek && layerDir !== dir) { dropPeek(); layer = showPeek(el, peek, next, x + dir * w); layerDir = dir; }
+    moveBody(swipeBody(el), x);
+    if (layer) moveBody([layer], x + dir * w);
   }, { passive: true });
   el.addEventListener("touchend", (e) => {
     if (x0 === null) return;
-    const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0;
+    const dx = e.changedTouches[0].clientX - x0, fast = Math.abs(dx) / Math.max(1, e.timeStamp - t0) > 0.5 && Math.abs(dx) > 40;
     x0 = null;
-    if (Math.abs(dx) < 60 || Math.abs(dx) < 2 * Math.abs(dy)) return;
-    const dir = dx < 0 ? 1 : -1, i = ranges.indexOf(get()) + dir;
-    if (i >= 0 && i < ranges.length) go(ranges[i], dir);
+    const c = el.querySelector(".chips.pills"), from = pillAt(el), w = W(), ms = 260 * animScale();
+    if (c) c.classList.remove("drag");
+    const dir = dx < 0 ? 1 : -1, i = i0 + dir;
+    if (side && (Math.abs(dx) >= w * 0.25 || fast) && i >= 0 && i < ranges.length) {
+      dropPeek();
+      go(ranges[i], dir);
+      slidePill(el, from);
+      const parts = swipeBody(el); // the new page carries on from where its preview was
+      if (!ms) return;
+      moveBody(parts, dx + dir * w);
+      void el.offsetWidth;
+      moveBody(parts, 0, ms);
+      setTimeout(() => moveBody(parts, 0), ms + 30);
+    } else if (side) { // not far enough: back to its chip
+      if (c) c.style.setProperty("--i", i0);
+      moveBody(swipeBody(el), 0, ms);
+      if (layer) { const l = layer; moveBody([l], dir * w, ms); layer = null; layerDir = 0; setTimeout(() => l.remove(), ms + 30); }
+    }
   }, { passive: true });
 }
 

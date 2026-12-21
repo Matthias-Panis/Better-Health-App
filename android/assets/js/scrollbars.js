@@ -7,7 +7,8 @@ const BAR_FMT = {}; // row id -> formats the grid line values
 
 /**
  * items: [{key, label, sub?, value, from?, mark?, now?}], oldest first. With `from` a bar floats from
- * `from` up to `value` (a range, like lowest to highest heart rate); `mark` puts a dash across it (like resting).
+ * `from` up to `value` (a range, like lowest to highest heart rate); `mark` puts a dash across it (like resting),
+ * `mark2` a second one (resting asleep).
  * opts: {height, floor?, fixedMax?, goal?, avg?, width?, gap?, perView?, selected?, tickFmt?, boxes?, step?, zero?}; with step the
  * row snaps to every step-th bar (12: a year of months per screen); with zero a grid line marks 0; with fixedMax the
  * scale stays put; with boxes the bars are muted boxes with square ends, for ranges.
@@ -18,7 +19,7 @@ function scrollBars(id, items, opts) {
   const subs = items.some((x) => x.sub); // every bar gets the second label row, so all bars start on one line
   const base = subs ? 38 : 21;
   const cols = items.map((x) => `<div class="col ${x.key === opts.selected ? "sel" : ""}" data-key="${esc(x.key)}" role="button" aria-label="${esc(x.aria || x.label)}">
-      <div class="v num"></div><div class="b ${x.now ? "now" : ""}" data-v="${x.value}"${x.from ? ` data-from="${x.from}"` : ""}>${x.mark ? `<i class="mk" data-v="${x.mark}"></i>` : ""}</div>
+      <div class="v num"></div><div class="b ${x.now ? "now" : ""}" data-v="${x.value}"${x.from ? ` data-from="${x.from}"` : ""}>${x.mark ? `<i class="mk" data-v="${x.mark}"></i>` : ""}${x.mark2 ? `<i class="mk mk2" data-v="${x.mark2}"></i>` : ""}</div>
       <div class="l ${x.now ? "now" : ""}">${esc(x.label)}</div>${subs ? `<div class="l2">${esc(x.sub || "")}</div>` : ""}</div>`).join("");
   if (opts.tickFmt) BAR_FMT[id] = opts.tickFmt;
   const data = `data-h="${h}" data-lo="${lo}" data-base="${base}" data-goal="${opts.goal || 0}" data-fixed="${opts.fixedMax || 0}"${opts.boxes ? ` data-boxes="1"` : ""}${opts.allLabels ? ` data-all="1"` : ""}${opts.step ? ` data-step="${opts.step}"` : ""}${opts.zero ? ` data-zero="1"` : ""}${opts.perView ? ` data-per="${Math.min(opts.perView, Math.max(items.length, 1))}"` : ""}`;
@@ -78,8 +79,7 @@ function sizeBar(box, el, minPill) {
   const minH = el.dataset.from ? minPill : (top ? 4 : 0); // a range is at least a round pill (a box: 4 px)
   el.style.height = `${Math.max(top ? minH : 0, top - bottom)}px`;
   el.style.marginBottom = `${bottom}px`;
-  const mk = el.firstElementChild;
-  if (mk) mk.style.bottom = `${barHeight(box, Number(mk.dataset.v)) - bottom}px`; // centred on the value by its CSS
+  for (const mk of el.children) mk.style.bottom = `${barHeight(box, Number(mk.dataset.v)) - bottom}px`; // centred on the value by its CSS
 }
 
 /** Exact left edge of a bar within the row's scroll area (offsetLeft rounds to whole pixels). */

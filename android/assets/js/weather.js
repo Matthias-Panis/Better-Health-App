@@ -82,15 +82,3 @@ function bindWeatherAsk(el) {
 }
 
 /** Settings: weather on or off. */
-function weatherSettingCard() {
-  const on = Store.settings.weather === true;
-  const b = (v, label) => `<button data-weather-set="${v}" class="${String(on) === v ? "on" : ""}">${label}</button>`;
-  return `<div class="card"><h2>Weather for workouts</h2><div class="small mute" style="margin-top:2px">Fetched from Open-Meteo for outdoor workouts with a route. Sends only roughly where the route starts (to about 1 km) and the date.</div>
-    <div class="chips" style="margin:12px 0 0">${b("true", "On")}${b("false", "Off")}</div></div>`;
-}
-
-function bindWeatherSetting(el) {
-  for (const b of el.querySelectorAll("[data-weather-set]")) {
-    b.addEventListener("click", () => { Store.settings.weather = b.dataset.weatherSet === "true"; saveSettings(); renderSettings(el); });
-  }
-}

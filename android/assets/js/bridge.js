@@ -82,6 +82,11 @@ const Bridge = {
     else setTimeout(() => window.onProbe({ note: "Sample data in a browser: no Health Connect here." }), 100);
   },
 
+  /** The phone's animation speed: 1 normal, 0.5 twice as fast, 0 off. 1 in a browser. */
+  animationScale() {
+    try { return inApp && window.Android.animationScale ? Number(window.Android.animationScale()) : 1; } catch (e) { return 1; }
+  },
+
   appInfo() {
     if (!inApp) return { version: "browser preview" };
     try { return JSON.parse(window.Android.appInfo()); } catch (e) { return {}; }

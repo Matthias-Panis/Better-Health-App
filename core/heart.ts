@@ -1,18 +1,27 @@
 // Heart rate: the per-day summaries from the sync, and the readings of one day for its chart.
 
-export interface HeartDay { date: string; min?: number; max?: number; avg?: number; low?: number; rest?: number }
+/** A day from the sync: min, max and avg while awake; sleepMin and sleepAvg of the night that ended on it. */
+export interface HeartDay { date: string; min?: number; max?: number; avg?: number; low?: number; rest?: number; sleepMin?: number; sleepAvg?: number; sleepLow?: number }
 export interface HrSample { t: number; bpm: number }
 export interface HeartStats {
-  resting: number;                                   // average resting heart rate of the days that have one
-  average: number;                                   // average of the daily averages
+  resting: number;                                   // average resting heart rate awake, of the days that have one
+  restingAsleep: number;                             // average resting heart rate asleep
+  average: number;                                   // average of the daily averages (while awake)
+  asleep: number;                                    // average of the nights' averages
+  asleepLowest: { date: string; bpm: number } | null; // lowest reading asleep
   lowest: { date: string; bpm: number } | null;      // lowest single reading
   highest: { date: string; bpm: number } | null;     // highest single reading
   days: number;                                      // days with readings
 }
 
-/** The resting heart rate of a day: the one an app wrote, else the lowest 30-minute average. */
+/** The resting heart rate of a day while awake: the calmest 30 minutes awake, else the one an app wrote. */
 export function restingOf(d: HeartDay | undefined): number {
-  return d ? d.rest || d.low || 0 : 0;
+  return d ? d.low || d.rest || 0 : 0;
+}
+
+/** The resting heart rate asleep: the calmest 30 minutes of the night that ended on the day. */
+export function restingAsleepOf(d: HeartDay | undefined): number {
+  return d ? d.sleepLow || 0 : 0;
 }
 
 /** Readings averaged per `minutes`, for a calm line: [{t: middle of the bin, value}], oldest first. */
@@ -39,15 +48,18 @@ export function heartStats(days: HeartDay[]): HeartStats {
     if (d.min && (!lowest || d.min < lowest.bpm)) lowest = { date: d.date, bpm: d.min };
     if (d.max && (!highest || d.max > highest.bpm)) highest = { date: d.date, bpm: d.max };
   }
+  let asleepLowest: HeartStats["asleepLowest"] = null;
+  for (const d of days) if (d.sleepMin && (!asleepLowest || d.sleepMin < asleepLowest.bpm)) asleepLowest = { date: d.date, bpm: d.sleepMin };
   const mean = (a: number[]) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0);
-  return { resting: mean(rests), average: mean(measured.map((d) => d.avg as number)), lowest, highest, days: measured.length };
+  return { resting: mean(rests), restingAsleep: mean(days.map(restingAsleepOf).filter((v) => v > 0)), average: mean(measured.map((d) => d.avg as number)), asleep: mean(days.map((d) => d.sleepAvg ?? 0).filter((v) => v > 0)),
+    asleepLowest, lowest, highest, days: measured.length };
 }
 
-export type HeartMetric = "rest" | "avg" | "min" | "max";
+export type HeartMetric = "rest" | "sleepRest" | "avg" | "min" | "max";
 
 /** One value of `metric` for a set of days: resting and average as the mean, lowest as the minimum, highest as the maximum; 0 without readings. */
 export function heartMetric(days: HeartDay[], metric: HeartMetric): number {
-  const vals = days.map((d) => (metric === "rest" ? restingOf(d) : d[metric] ?? 0)).filter((v) => v > 0);
+  const vals = days.map((d) => (metric === "rest" ? restingOf(d) : metric === "sleepRest" ? restingAsleepOf(d) : d[metric] ?? 0)).filter((v) => v > 0);
   if (!vals.length) return 0;
   if (metric === "min") return Math.min(...vals);
   if (metric === "max") return Math.max(...vals);

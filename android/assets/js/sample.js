@@ -87,7 +87,7 @@ window.Sample = (function () {
     for (let i = 400; i >= 0; i--) {
       const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - i);
       const low = Math.round(55 + 3 * Math.sin(i / 9) + (i % 7 === 5 ? 2 : 0));
-      out.push({ date: ymd(d), min: low - 5, max: 115 + ((i * 37) % 50), avg: 66 + ((i * 13) % 9), low });
+      out.push({ date: ymd(d), min: low + 2, max: 115 + ((i * 37) % 50), avg: 70 + ((i * 13) % 9), low: low + 6, sleepMin: low - 6, sleepAvg: low - 1, sleepLow: low - 3 });
     }
     return out;
   }

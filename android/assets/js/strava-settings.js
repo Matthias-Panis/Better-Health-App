@@ -44,8 +44,8 @@ function bindStravaSettings(el) {
   const now = $("#stravaNow", el);
   if (now) now.addEventListener("click", () => stravaImport());
   const off = $("#stravaOff", el);
-  if (off) off.addEventListener("click", async () => { await stravaDisconnect(); renderSettings(el); });
+  if (off) off.addEventListener("click", async () => { await stravaDisconnect(); rerenderSettings(); });
 }
 
-/** Redraws Settings when it is on screen (after connecting). */
-function rerenderSettings() { if (current() === "pSettings") renderSettings(document.getElementById("pSettings")); }
+/** Redraws the Workouts settings when they are on screen (after connecting). */
+function rerenderSettings() { if (current() === "pWorkoutSet") renderPage("pWorkoutSet"); }

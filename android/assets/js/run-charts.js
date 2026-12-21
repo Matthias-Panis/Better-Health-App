@@ -17,7 +17,7 @@ function runSeries(s, detail, route, track) {
   if (hr.length > 10) out.hr = bins(hr.map((x) => [x.t, x.bpm]));
   if (track.length > 10 && isDistanceSport(s.type)) out.pace = smooth(clipOutliers(runPace(track, s, 80)), 2);
   const cad = runCadenceSamples(detail);
-  if (cad.length > 5) out.cad = bins(cad);
+  if (cad.length > 5 && isDistanceSport(s.type)) out.cad = bins(cad); // steps a minute say nothing in the gym
   if (out.hr) out.hr = smooth(out.hr, 1);
   if (route && route.pts.some((p) => p[3] != null)) out.ele = bins(route.pts.filter((p) => p[3] != null).map((p) => [p[2], p[3]]));
   for (const k of Object.keys(out)) if (out[k].length < 5) delete out[k];
@@ -73,7 +73,7 @@ function stepsOfMainApp(detail) {
 
 /** Average cadence in steps a minute and the steps of the run, or null. */
 function runCadence(s, detail) {
-  if (!detail) return null;
+  if (!detail || !isDistanceSport(s.type)) return null;
   const steps = stepsOfMainApp(detail).reduce((a, r) => a + r[2], 0), cad = runCadenceSamples(detail);
   if (cad.length < 3) return null;
   return { spm: cad.reduce((a, x) => a + x[1], 0) / cad.length, steps }; // the same average as the chart
@@ -116,7 +116,7 @@ function runChartBody(s, series) {
 
 /** A line over the workout's minutes, with a dashed average; heart rate gets the zone bands behind it. */
 function timeChart(s, pts, def, avg) {
-  const W = Math.min(window.innerWidth, 480) - 24 - 36, H = 150, padL = 34, padB = 20, padT = 8;
+  const full = Math.max(240, window.innerWidth - 24 - 36), padR = 36, W = full - padR, H = 150, padL = 2, padB = 20, padT = 8; // W: where the plot ends; the scale is right of it
   const ticks = chartTicks(Math.min(...pts.map((p) => p.v)), Math.max(...pts.map((p) => p.v)), def.invert);
   const lo = ticks[0], hi = ticks[ticks.length - 1];
   const span = s.end - s.start;
@@ -126,11 +126,11 @@ function timeChart(s, pts, def, avg) {
   RunChart.geo = { padL, W, top: padT, bottom: H - padB, start: s.start, span, x, y, pts, color: def.color };
   const area = def.area ? `<path d="${line} L${x(pts[pts.length - 1].t).toFixed(1)} ${y(lo).toFixed(1)} L${x(pts[0].t).toFixed(1)} ${y(lo).toFixed(1)}Z" fill="${def.color}" opacity=".18"/>` : "";
   const bands = def === SERIES.hr ? zoneBands(lo, hi, y, padL, W) : "";
-  const labels = ticks.map((v) => `<line x1="${padL}" x2="${W}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" class="grid"/><text x="0" y="${(y(v) + 4).toFixed(1)}">${def.fmt(v)}</text>`).join("");
+  const labels = ticks.map((v) => `<line x1="${padL}" x2="${W}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" class="grid"/><text x="${W + 6}" y="${(y(v) + 4).toFixed(1)}">${def.fmt(v)}</text>`).join("");
   const mins = span / 60000, step = mins > 90 ? 30 : mins > 40 ? 10 : 5;
   let xt = "";
   for (let m = 0; m <= mins; m += step) xt += `<text x="${x(s.start + m * 60000).toFixed(1)}" y="${H - 4}" text-anchor="${m ? "middle" : "start"}">${m}${m ? "" : " min"}</text>`;
-  return `<svg class="tchart" width="${W}" height="${H}" role="img" aria-label="${def.label} during the workout">${bands}
+  return `<svg class="tchart" width="${full}" height="${H}" role="img" aria-label="${def.label} during the workout">${bands}
 ${labels}
     ${avg == null ? "" : `<line x1="${padL}" x2="${W}" y1="${y(avg).toFixed(1)}" y2="${y(avg).toFixed(1)}" class="avg"/>`}${area}
     <path d="${line}" fill="none" stroke="${def.color}" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>${xt}

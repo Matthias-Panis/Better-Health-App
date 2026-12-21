@@ -1,34 +1,41 @@
-// Heart rate: per day, week or month a box from the lowest to the highest heart rate, with the
-// resting heart rate as a dash across each box, on one scale from 0 to just above the highest box
-// in view, in a row you scroll through. The range on top follows the bars
-// in view; tap its dates to pick a date. In days, tap a day for its heart rate per hour
-// (heart-day.js); in weeks and months, a bar opens its days.
+// Heart rate: all your days in one row to scroll through (heart-chart.js, heart-strip.js); Week, Month
+// and Year set how much fits on the screen. On top the daily average of what is in view, ‹ › to scroll
+// a screen, and tiles for it under it. Tap a day for its heart rate per hour (heart-day.js); in Year,
+// a month opens that month.
 "use strict";
 
-const HeartView = { view: "week", range: "days", day: null, zoom: {} }; // zoom: range -> level (ZOOM_LEVELS)
+const HeartView = { view: "week", anchor: null, day: null, line: "avg" }; // anchor: a date in the period shown
 const HEART_VIEWS = ["week", "month", "year"];
-
-/** Show a view: Week and Month are days (7 or 30 on screen), Year twelve months. */
-function setHeartView(view) {
-  const v = viewRange(view, "months");
-  HeartView.view = view; HeartView.range = v.range;
-  if (v.range === "days") HeartView.zoom.days = v.zoom;
-}
 
 function renderHeart(el, opts) {
   const today = todayStr();
-  if (opts && opts.entered) { setHeartView("week"); HeartView.day = today; }
+  if (opts && opts.entered) { HeartView.view = "week"; HeartView.anchor = HeartView.day = today; }
+  if (!HeartView.anchor || HeartView.anchor > today) HeartView.anchor = today;
   if (!HeartView.day || HeartView.day > today) HeartView.day = today;
   if (!heartDays().length) {
     el.innerHTML = tabBar("Heart rate") + `<div class="card"><div class="empty">No heart rate yet. Wear your watch and sync; it shows up here.</div></div>`;
     return;
   }
-  const items = heartItems(HeartView.range, today);
-  el.innerHTML = tabBar("Heart rate") + rangeChips(HeartView.view, HEART_VIEWS) + `<div class="shead" id="heartHead"></div>` +
-    `<div class="chartcap">${heartCaption(HeartView.range)}</div>` + heartBars(items) + heartLegend() +
-    `<div id="heartDay">${HeartView.range === "days" ? heartDayCard(HeartView.day, today) : ""}</div>` + `<div class="card sumcard" id="heartSum"></div>` +
-    datePicker("heartPick", firstHeartDay(today), today, HeartView.day);
-  bindHeartControls(el, items, today);
+  const items = heartSlotValues(heartStripSlots(HeartView.view, today), today), days = HeartView.view !== "year";
+  el.innerHTML = tabBar("Heart rate") + rangeChips(HeartView.view, HEART_VIEWS) + `<div class="hhead" id="heartHead"><div id="heartHeadIn"></div>${heartLineChips()}</div>` +
+    `<div class="hchartbox grow" id="heartChart">${heartStripBox()}</div>` + heartLegend() +
+    `<div id="heartDay">${days ? heartDayCard(HeartView.day, today) : ""}</div>` + `<div class="card sumcard" id="heartSum"></div>` +
+    datePicker("heartPick", firstHeartDay(today), today, HeartView.anchor);
+  bindHeartControls(el, today);
+  bindHeartStrip(el, items, today);
+}
+
+/** The daily average (or resting) of the days in view, and ‹ dates › to scroll a screen. */
+function heartHeader(from, to, dates, today, atEnd) {
+  const st = heartStats(dates.map(heartOn)), rest = HeartView.line === "rest";
+  const big = rest ? Math.round(st.resting) : Math.round(st.average);
+  const title = HeartView.view === "year" ? monthSpan(from, to) : daySpan(from, to);
+  return `<div class="hnav"><button class="round" data-step="-1" aria-label="Earlier">${icon("back")}</button>
+      <button class="daterange" data-pick aria-label="Pick a date">${esc(title)}</button>
+      <button class="round" data-step="1" aria-label="Later"${atEnd ? " disabled" : ""}>${icon("next")}</button></div>
+    <div class="avgtag">${rest ? "Resting awake" : "Daily average"}</div>
+    <div class="sumbig"><span class="num">${big || "–"}</span> bpm</div>
+    <div class="mute small">${rest ? `Asleep <b class="num">${Math.round(st.restingAsleep) || "–"}</b> bpm` : `Awake <b class="num">${st.lowest ? `${st.lowest.bpm}–${st.highest.bpm}` : "–"}</b> bpm · the time asleep left out`}</div>`;
 }
 
 /** Dates with heart rate, oldest first. */
@@ -41,114 +48,88 @@ function firstHeartDay(today) {
 
 function heartOn(date) { return Store.data.heart[date] || { date }; }
 
+/** Average / Resting, beside the big number they switch; outside the part redrawn while scrolling, so they stay put. */
+function heartLineChips() {
+  return pillChips(HeartView.line, [["avg", "Average"], ["rest", "Resting"]], "line").replace('class="chips pills"', 'class="chips small pills hlinechips"');
+}
+
 function heartLegend() {
-  return `<div class="glegend"><span class="rangesw mutesw boxsw"></span>Lowest to highest<span class="dashsw"></span>Resting</div>`;
+  return `<div class="hlegend"><span class="glegend" id="heartKey" style="margin:0">${heartKey()}</span></div>`;
 }
 
-/** A pill from the lowest to the highest heart rate, and the resting heart rate (a week or month: its average) on it. */
-function heartItems(range, today) {
-  return rangeBuckets(range, firstHeartDay(today), today).map((x) => {
-    const days = x.dates.map(heartOn);
-    const lo = heartMetric(days, "min"), hi = heartMetric(days, "max"), rest = Math.round(heartMetric(days, "rest"));
-    return { ...x, value: hi, from: lo, mark: rest, aria: hi ? `${x.name}: ${lo}–${hi} bpm, resting ${rest || "–"}` : `${x.name}: not measured` };
-  });
+function heartKey() {
+  const key = HeartView.line === "rest" ? `<span class="hlsw"></span>Resting awake<span class="hlsw night"></span>Asleep` : `<span class="hlsw"></span>Average`;
+  return `<span class="rangesw mutesw"></span>Awake range${key}`;
 }
 
-function heartBars(items) {
-  const days = HeartView.range === "days";
-  return scrollBars("heartBars", items, { height: 150, tickFmt: String, boxes: true, zero: true, width: days ? 42 : 30, gap: days ? 8 : 12, perView: zoomPer(HeartView.range, HeartView.zoom[HeartView.range]), selected: days ? HeartView.day : null }) +
-    "";
+/** Switches the line in place: the highlight slides over, the chart and header are redrawn, nothing else moves. */
+function setHeartLine(el, line, today) {
+  if (HeartView.line === line) return;
+  HeartView.line = line;
+  const c = el.querySelector("[data-line]").closest(".chips");
+  c.style.setProperty("--i", line === "rest" ? 1 : 0);
+  for (const b of c.querySelectorAll("[data-line]")) b.classList.toggle("on", b.dataset.line === line);
+  $("#heartKey", el).innerHTML = heartKey();
+  const box = $("#heartChart", el), st = box._strip;
+  box.classList.remove("grow");
+  st.scale = null; st.a = -1; // redraw with the new line and its scale
+  heartStripMoved(el, today);
 }
 
-/** What the bars show, above the chart. */
-function heartCaption(range) {
-  const per = { days: "day", weeks: "week", months: "month" }[range];
-  return `Lowest to highest heart rate per ${per}, and resting, bpm`;
-}
-
-/** For the bars in view: the header above the chart and the details card under it. */
-function heartSummary(visible, today) {
-  const dates = visible.flatMap((x) => x.dates).filter((d) => d <= today);
+/** The tiles for the period shown. */
+function heartSummary(dates, range) {
   const st = heartStats(dates.map(heartOn)), rest = Math.round(st.resting), avg = Math.round(st.average);
-  const fromApp = dates.some((d) => Store.data.heart[d] && Store.data.heart[d].rest);
-  const head = `<button class="daterange" data-pick aria-label="Pick a date">${esc(rangeTitle(HeartView.range, dates[0], dates[dates.length - 1]))}${icon("next")}</button>
-    <div><span class="avgtag">Resting</span></div>
-    <div class="sumbig"><span class="num">${rest || "–"}</span> bpm</div>
-    <div class="mute small">Range <b class="num">${st.lowest ? `${st.lowest.bpm}–${st.highest.bpm}` : "–"}</b> · Average <b class="num">${avg || "–"}</b> bpm</div>`;
   const tile = (label, x, cls) => statTile(label, x ? x.bpm : "–", "bpm", x ? esc(fmtDay(x.date)) : "", cls);
   const measured = dates.length ? Math.round((st.days / dates.length) * 100) : 0;
-  const table = periodHeading(HeartView.range, dates[0], dates[dates.length - 1]) +
-    statGrid([statTile("Resting", rest || "–", "bpm", fromApp ? "from Samsung Health" : "calmest 30 min a day"),
-      statTile("Average", avg || "–", "bpm", "all readings")]) +
+  const table = periodHeading(range, dates[0], dates[dates.length - 1]).replace("in view", "") +
+    statGrid([statTile("Resting", rest || "–", "bpm", "awake: calmest 30 min a day"),
+      statTile("Resting asleep", Math.round(st.restingAsleep) || "–", "bpm", "calmest 30 min a night", "", { ic: "moon", tint: "sleep" })]) +
+    statGrid([statTile("Average", avg || "–", "bpm", "while awake"), statTile("Asleep", Math.round(st.asleep) || "–", "bpm", "average a night", "", { ic: "moon", tint: "sleep" })]) +
     statGrid([tile("Lowest", st.lowest, "down"), tile("Highest", st.highest, "up")]) +
+    `<div class="small mute" style="margin:2px 2px 8px">Lowest and highest while awake: the time you were asleep is left out.</div>` +
+
     `<div class="gstrip"><div class="gstrip-h"><span class="k">Days measured</span><b class="num">${st.days}<span class="mute"> of ${dates.length} days</span></b></div>
       <div class="gbar"><i style="width:${measured}%"></i></div></div>`;
-  return { st, head, table };
+  return table;
 }
 
-function bindHeartControls(el, items, today) {
+function bindHeartControls(el, today) {
   for (const b of el.querySelectorAll("[data-range]")) {
-    b.addEventListener("click", () => { setHeartView(b.dataset.range); renderHeart(el); window.scrollTo(0, 0); });
+    b.addEventListener("click", () => { const from = pillAt(el); setHeartView(el, b.dataset.range); slidePill(el, from); });
   }
-  swipeRanges(el, HEART_VIEWS, () => HeartView.view, (v, dir) => {
-    setHeartView(v);
+  swipeRanges(el, HEART_VIEWS, () => HeartView.view, (v) => setHeartView(el, v),
+    (v, box) => renderOff(HeartView, () => { HeartView.view = v; HeartView.anchor = HeartView.day; }, renderHeart, box));
+  for (const b of el.querySelectorAll("[data-line]")) b.addEventListener("click", () => setHeartLine(el, b.dataset.line, today));
+  $("#heartHead", el).addEventListener("click", (e) => {
+    const s = e.target.closest("[data-step]");
+    if (s) scrollHeartStrip(el, Number(s.dataset.step));
+    else if (e.target.closest("[data-pick]")) openPicker($("#heartPick", el));
+  });
+  $("#heartChart", el).addEventListener("click", (e) => { const t = e.target.closest("[data-key]"); if (t) tapHeartSlot(el, t.dataset.key, today); });
+  $("#heartDay", el).addEventListener("click", (e) => { const t = e.target.closest("[data-hour]"); if (t) showHourRead($("#heartDay", el), HeartView.day, Number(t.dataset.hour)); });
+  $("#heartPick", el).addEventListener("change", (e) => { if (e.target.value) { HeartView.anchor = HeartView.day = e.target.value; renderHeart(el); } });
+}
+
+function setHeartView(el, view) { HeartView.view = view; HeartView.anchor = HeartView.day; renderHeart(el); }
+
+/** A day shows its hours; a month (in Year) opens that month, ending on its last day. */
+function tapHeartSlot(el, key, today) {
+  if (HeartView.view === "year") {
+    const first = key + "-01";
+    if (first > today) return;
+    const d = dateObj(first), last = addDays(first, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate() - 1);
+    const from = pillAt(el);
+    HeartView.view = "month";
+    HeartView.anchor = HeartView.day = last > today ? today : last;
     renderHeart(el);
-    slideIn(el, dir);
-  });
-  const box = $("#heartBars", el);
-  bindScrollBars(box, rangeKey(HeartView.range, HeartView.day), (key) => tapHeartBar(el, items, key));
-  let newest = items[items.length - 1];
-  onPinch(box, (steps) => zoomHeart(el, newest, steps, today));
-  watchBarsInView(box, (a, b) => {
-    newest = items[b];
-    const s = heartSummary(items.slice(a, b + 1), today);
-    $("#heartHead", el).innerHTML = s.head;
-    $("#heartSum", el).innerHTML = s.table;
-  });
-  onBarsRest(box, (i) => {
-    const key = items[i].key;
-    if (HeartView.range !== "days" || key === HeartView.day || key > today) return;
-    HeartView.day = key;
-    selectBar(box, key);
-    $("#heartDay", el).innerHTML = heartDayCard(key, today);
-  });
-  $("#heartHead", el).addEventListener("click", (e) => { if (e.target.closest("[data-pick]")) openPicker($("#heartPick", el)); });
-  $("#heartPick", el).addEventListener("change", (e) => jumpHeart(el, box, e.target.value));
-}
-
-/** Pinched: more or fewer bars on screen, keeping the newest bar in view on the right. */
-function zoomHeart(el, newest, steps, today) {
-  const r = HeartView.range, level = clampZoom(r, (HeartView.zoom[r] || 0) + steps);
-  if (level === clampZoom(r, HeartView.zoom[r])) return;
-  HeartView.zoom[r] = level;
-  if (r === "days") HeartView.view = dayViewOf(level);
-  const last = newest.dates[newest.dates.length - 1];
-  HeartView.day = last > today ? today : last;
-  renderHeart(el);
-}
-
-/** In days, a tapped day shows its heart rate through the day; a week or month opens its days. */
-function tapHeartBar(el, items, key) {
-  const today = todayStr();
-  if (HeartView.range === "days") {
-    HeartView.day = key;
-    $("#heartDay", el).innerHTML = heartDayCard(key, today);
+    slidePill(el, from);
     return;
   }
-  const dates = items.find((x) => x.key === key).dates;
-  setHeartView("month");
-  HeartView.day = dates[dates.length - 1] > today ? today : dates[dates.length - 1];
-  renderHeart(el);
-  window.scrollTo(0, 0);
-}
-
-function jumpHeart(el, box, date) {
-  if (!date) return;
-  HeartView.day = date;
-  const key = rangeKey(HeartView.range, date);
-  selectBar(box, key);
-  if (HeartView.range === "days") $("#heartDay", el).innerHTML = heartDayCard(date, todayStr());
-  scrollBarsTo(box, key, true);
+  if (key > today) return;
+  HeartView.day = key;
+  for (const r of el.querySelectorAll("#heartChart .on")) r.classList.remove("on");
+  for (const r of el.querySelectorAll(`#heartChart [data-k="${key}"]`)) r.classList.add("on");
+  $("#heartDay", el).innerHTML = heartDayCard(key, today);
 }
 
 registerPage("pHeart", renderHeart);

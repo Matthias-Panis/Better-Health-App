@@ -8,14 +8,14 @@ const ACT_KINDS = { run: "Running", walk: "Walking", bike: "Cycling", swim: "Swi
 
 function renderActivities(el) {
   const list = sessions();
-  const kinds = Object.keys(ACT_KINDS).filter((k) => list.some((s) => exerciseIcon(s.type) === k));
+  const kinds = Object.keys(ACT_KINDS).filter((k) => list.some((s) => exerciseIcon(s.type, s.origin) === k));
   if (!kinds.includes(ActView.kind)) ActView.kind = "all";
-  const shown = ActView.kind === "all" ? list : list.filter((s) => exerciseIcon(s.type) === ActView.kind);
+  const shown = ActView.kind === "all" ? list : list.filter((s) => exerciseIcon(s.type, s.origin) === ActView.kind);
   const rec = runRecords(), done = sportsDone();
   ActView.holders = allRecordHolders();
   const long = rec.list.find((r) => r.label === "Longest run");
   const teaser = long ? `Longest run ${long.value} km · and your bests in ${done.length} ${done.length === 1 ? "sport" : "sports"}` : "Your bests";
-  el.innerHTML = tabBar("Activities") + activitySummary(list) + vo2Card() +
+  el.innerHTML = tabBar("Activities") + activitySummary(list) + vo2Card() + perfLink() +
     (done.length ? recordsLink(teaser) : "") +
     actFilter(list, kinds) + activityList(shown);
   bindActFilter(el);
@@ -23,19 +23,21 @@ function renderActivities(el) {
 
 /** A row of chips, one per kind of workout you have, with how many. Shown only with two kinds or more. */
 function actFilter(list, kinds) {
-  if (kinds.length < 2) return "";
+  const tracked = trackedChip();
+  if (kinds.length < 2 && !tracked) return "";
   const chip = (k, label, n, ic) => `<button data-kind="${k}" class="${ActView.kind === k ? "on" : ""}">${ic ? icon(ic) : ""}${label}<span class="num">${n}</span></button>`;
-  return `<div class="actfilter" role="group" aria-label="Filter workouts">${chip("all", "All", list.length)}${kinds.map((k) =>
-    chip(k, ACT_KINDS[k], list.filter((s) => exerciseIcon(s.type) === k).length, k)).join("")}</div>`;
+  return `<div class="actfilter" role="group" aria-label="Filter workouts">${tracked}${chip("all", "All", list.length)}${kinds.map((k) =>
+    chip(k, ACT_KINDS[k], list.filter((s) => exerciseIcon(s.type, s.origin) === k).length, k)).join("")}</div>`;
 }
 
 function bindActFilter(el) {
   if (el.dataset.actFilter) return;
   el.dataset.actFilter = "1";
   el.addEventListener("click", (e) => {
-    const b = e.target.closest("[data-kind]");
+    const b = e.target.closest("[data-kind], [data-tracked]");
     if (!b) return;
-    ActView.kind = b.dataset.kind;
+    if (b.dataset.kind) ActView.kind = b.dataset.kind;
+    else toggleTracked();
     const y = window.scrollY;
     renderActivities(el);
     window.scrollTo(0, y);
@@ -76,7 +78,7 @@ function activityRow(s) {
     : `<b class="num">${fmtDuration(dur)}</b><small class="num">${s.kcal ? fmtInt(s.kcal) + " kcal" : ""}</small>`;
   const route = Store.data.routes[s.id] ? ` · ${icon("map", "")}` : "";
   const tint = sportGroupOf(s).tint;
-  return `<button class="act${tint ? ` tint tint-${tint}` : ""}" data-open="pRun" data-id="${esc(s.id)}"><span class="ai">${icon(exerciseIcon(s.type))}</span>
+  return `<button class="act${tint ? ` tint tint-${tint}` : ""}" data-open="pRun" data-id="${esc(s.id)}"><span class="ai">${icon(exerciseIcon(s.type, s.origin))}</span>
     <span><b>${esc(s.title || exerciseName(s.type))}</b>${recordBadge((ActView.holders || {})[s.id])}<small>${fmtDay(localDate(s.start))} · ${fmtClock(s.start)}${dist ? " · " + fmtDuration(dur) : ""}${route}</small></span>
     <span class="r">${right}</span></button>`;
 }

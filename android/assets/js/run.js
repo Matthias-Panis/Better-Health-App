@@ -12,9 +12,8 @@ function renderRun(el, opts) {
   const route = Store.data.routes[s.id];
   const track = runTrack(s, detail, route), series = runSeries(s, detail, route, track);
   el.innerHTML = pageBar(s.title || runTitle(s), `${fmtDay(localDate(s.start))} · ${fmtClock(s.start)} · ${sourceName([s.origin])}`) +
-    (route ? routeMap(route) : routeHint(s)) + runHero(s) + runRecordNote(s) + runTiles(s, route, track, detail) +
-    runChartCard(s, series) + splitsCard(s, track, detail) + zonesCard(s, detail, route) + weatherCard(s, route) +
-    (s.totalsError ? `<div class="small mute" style="margin:10px 18px 0">Health Connect did not give this workout's totals (${esc(s.totalsError)}); they are worked out from its samples instead.</div>` : "");
+    (route ? routeMap(route) : routeHint(s)) + runHero(s) + runRecordNote(s) + runTiles(s, route, track, detail) + runCompareCard(s) +
+    runChartCard(s, series) + splitsCard(s, track, detail) + zonesCard(s, detail, route) + weatherCard(s, route);
   bindRunChart(el, s, series, track);
   bindWeatherAsk(el);
   if (route) bindRunMap(el);

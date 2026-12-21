@@ -5,7 +5,7 @@ import { stripTypeScriptTypes } from "node:module";
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-const FILES = ["sleep.ts", "runs.ts", "gpx.ts", "steps.ts", "map.ts", "heart.ts"]; // in dependency order
+const FILES = ["sleep.ts", "runs.ts", "gpx.ts", "steps.ts", "map.ts", "heart.ts", "performance.ts"]; // in dependency order
 const outs = process.argv.slice(2);
 if (!outs.length) throw new Error("Usage: node scripts/build-engine.mjs <out.js> [more.js ...]");
 

@@ -14,9 +14,9 @@ function vo2Missing() {
   const runs = sessions().filter((s) => s.type === 33 || s.type === 34);
   if (!runs.length) return "";
   const noHr = runs.filter((s) => !s.avgHr).length, noDist = runs.filter((s) => !s.distance).length;
-  const short = runs.filter((s) => s.distance && (s.end - s.start) < 15 * 60000 || (s.distance && s.distance < 2000)).length;
+  const short = runs.filter((s) => s.distance && (s.end - s.start) < 20 * 60000 || (s.distance && s.distance < 3000)).length;
   const used = runs.filter((s) => vo2OfRun(s)).length;
-  const parts = [noHr && `${noHr} without heart rate`, noDist && `${noDist} without distance`, short && `${short} shorter than 15 min or 2 km`].filter(Boolean);
+  const parts = [noHr && `${noHr} without heart rate`, noDist && `${noDist} without distance`, short && `${short} shorter than 20 min or 3 km`].filter(Boolean);
   const busy = Backfill.busy ? " Reading heart rate and distance for your runs now…" : "";
   return `${used} of your ${runs.length} runs can be used${parts.length ? `: ${parts.join(", ")}` : ""}.${busy}`;
 }
@@ -40,12 +40,11 @@ function renderVo2(el) {
   const { points: v, estimated } = vo2Points();
   const bar = pageBar("VO2 max", estimated ? "Estimated from your runs" : "From your watch");
   if (!v.length) {
-    el.innerHTML = bar + `<div class="card"><div class="empty">No estimate yet. ${esc(vo2Missing() || "Record a run of 15 minutes or more with your watch.")}</div></div>` + vo2HowCard();
+    el.innerHTML = bar + `<div class="card"><div class="empty">No estimate yet. ${esc(vo2Missing() || "Record a run of 20 minutes and 3 km or more with your watch.")}</div></div>` + vo2HowCard();
     return;
   }
-  el.innerHTML = bar + vo2Hero(v, estimated) +
-    `<div class="card"><div class="head"><h2>Last 12 months</h2></div>${vo2Chart(v.filter((x) => x.t >= Date.now() - 365 * DAY_MS))}</div>` +
-    (estimated ? vo2RunsCard() + vo2HowCard() : "");
+  el.innerHTML = bar + vo2Hero(v, estimated) + vo2ChartCard(v) + (estimated ? vo2RunsCard() + vo2HowCard() : "");
+  bindVo2Chart(el, v);
 }
 
 /** The value now, and how it moved over 4 weeks and 3 months. */
@@ -77,7 +76,7 @@ function vo2RunsCard() {
 function vo2HowCard() {
   const rest = restingAround(todayStr());
   return `<div class="card"><div class="head"><h2>How it is worked out</h2></div>
-    <div class="small mute" style="line-height:1.5">Per run of 15 minutes and 2 km or more: the oxygen that speed takes (the standard ACSM running equation),
+    <div class="small mute" style="line-height:1.5">Per run of 20 minutes and 3 km or more: the oxygen that speed takes (Daniels and Gilbert's running equation),
     divided by how hard your heart worked: between your resting heart rate (now <b class="num">${rest}</b> bpm) and your max of
     <b class="num">${Store.settings.maxHr}</b> bpm. A max set higher than your real one makes the estimate too high: set it in Settings.
     Samsung keeps its own VO2 max out of Health Connect and works it out differently, so the two can differ.</div>

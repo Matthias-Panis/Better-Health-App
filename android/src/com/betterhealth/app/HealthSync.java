@@ -448,7 +448,8 @@ final class HealthSync {
                             o.put("id", r.getMetadata().getId()).put("type", r.getExerciseType())
                                     .put("title", r.getTitle() == null ? JSONObject.NULL : r.getTitle().toString())
                                     .put("start", r.getStartTime().toEpochMilli()).put("end", r.getEndTime().toEpochMilli())
-                                    .put("origin", r.getMetadata().getDataOrigin().getPackageName());
+                                    .put("origin", r.getMetadata().getDataOrigin().getPackageName())
+                                    .put("method", r.getMetadata().getRecordingMethod()).put("route", r.hasRoute());
                         } catch (Exception e) { /* keep what we have */ }
                         a.put(o);
                         sessionTotals(r.getStartTime(), r.getEndTime(), o, nextOne[0]);

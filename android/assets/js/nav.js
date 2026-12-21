@@ -13,26 +13,35 @@ function openPage(id, opts) {
   const isTab = !!document.querySelector(`.tab[data-tab="${id}"]`);
   if (isTab) Nav.stack = id === "pHome" ? ["pHome"] : ["pHome", id];
   else if (current() !== id) Nav.stack.push(id);
-  showCurrent({ ...opts, entered: true });
+  showCurrent({ ...opts, entered: true }, isTab ? "fade" : "push");
 }
 
 function goBack() {
   if (Nav.stack.length <= 1) return false;
   Nav.stack.pop();
-  showCurrent();
+  showCurrent(undefined, "pop");
   return true;
 }
 
-function showCurrent(opts) {
+/** Shows the page on top of the stack, coming in as `anim`: push (from the right), pop (back, from the left) or fade (a tab). */
+function showCurrent(opts, anim) {
   const id = current();
   for (const p of document.querySelectorAll("main.page")) p.hidden = p.id !== id;
   for (const t of document.querySelectorAll(".tab")) t.classList.toggle("on", t.dataset.tab === tabOf());
   renderPage(id, opts);
   window.scrollTo(0, 0);
+  if (anim) pageIn(document.getElementById(id), anim);
+}
+
+function pageIn(el, anim) {
+  el.classList.remove("in-push", "in-pop", "in-fade");
+  void el.offsetWidth; // restart the animation
+  el.classList.add(`in-${anim}`);
+  el.addEventListener("animationend", () => el.classList.remove(`in-${anim}`), { once: true });
 }
 
 /** Sub pages that always belong to one tab, however they were opened (from Home, or from a shared GPX). */
-const PAGE_TAB = { pVo2: "pActivities", pRun: "pActivities", pCheck: "pSettings" };
+const PAGE_TAB = { pVo2: "pActivities", pPerf: "pActivities", pRun: "pActivities", pCheck: "pSettings", pInsightSet: "pSettings", pColorSet: "pSettings", pGoals: "pSettings", pWorkoutSet: "pSettings", pHealthSet: "pSettings" };
 
 /** The tab to light up: the page's own tab, else the page itself, or the tab page it was opened from. */
 function tabOf() {

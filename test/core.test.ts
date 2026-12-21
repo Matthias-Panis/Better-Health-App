@@ -6,6 +6,7 @@ import { parseGpx, matchSession, thin } from "../core/gpx.ts";
 import { periodStats, dateRange, weekStart, quietWeekday, change } from "../core/steps.ts";
 import { fitView, worldPx } from "../core/map.ts";
 import { restingOf, binSamples, heartStats, heartMetric, hourlyRanges } from "../core/heart.ts";
+import { raceSeconds, vdotOf, bestVdot, trimp, loadSeries, formState, efficiency, paceAtHr, median, rollingMedian } from "../core/performance.ts";
 
 const MIN = 60_000;
 const at = (y: number, mo: number, d: number, h: number, mi = 0): number => new Date(y, mo - 1, d, h, mi).getTime();
@@ -179,8 +180,9 @@ test("map view fits the route and projects inside the box", () => {
   assert.equal(x, 256);
 });
 
-test("resting heart rate prefers the one an app wrote, else the lowest 30 minutes", () => {
-  assert.equal(restingOf({ date: "2026-12-01", low: 54, rest: 57 }), 57);
+test("resting heart rate is the calmest 30 minutes awake, else the one an app wrote", () => {
+  assert.equal(restingOf({ date: "2026-12-01", low: 54, rest: 57 }), 54);
+  assert.equal(restingOf({ date: "2026-12-01", rest: 57 }), 57);
   assert.equal(restingOf({ date: "2026-12-01", low: 54 }), 54);
   assert.equal(restingOf(undefined), 0);
 });
@@ -193,11 +195,14 @@ test("heart rate readings are averaged per bin, oldest first", () => {
 
 test("heart stats find the lowest and highest reading and average the resting rate", () => {
   const st = heartStats([
-    { date: "2026-12-01", min: 50, max: 150, avg: 70, low: 55 },
-    { date: "2026-12-02", min: 48, max: 120, avg: 74, low: 53, rest: 59 },
+    { date: "2026-12-01", min: 50, max: 150, avg: 70, low: 55, sleepMin: 46, sleepAvg: 54 },
+    { date: "2026-12-02", min: 48, max: 120, avg: 74, low: 53, rest: 59, sleepMin: 44, sleepAvg: 58, sleepLow: 47 },
     { date: "2026-12-03" },
   ]);
-  assert.equal(st.resting, 57);
+  assert.equal(st.asleep, 56);
+  assert.equal(st.restingAsleep, 47);
+  assert.deepEqual(st.asleepLowest, { date: "2026-12-02", bpm: 44 });
+  assert.equal(st.resting, 54); // the calmest 30 minutes awake comes before an app's value
   assert.equal(st.average, 72);
   assert.deepEqual(st.lowest, { date: "2026-12-02", bpm: 48 });
   assert.deepEqual(st.highest, { date: "2026-12-01", bpm: 150 });
@@ -207,10 +212,11 @@ test("heart stats find the lowest and highest reading and average the resting ra
 test("a heart metric over days: means for resting and average, extremes for lowest and highest", () => {
   const days = [
     { date: "2026-12-01", min: 50, max: 150, avg: 70, low: 55 },
-    { date: "2026-12-02", min: 46, max: 120, avg: 74, low: 53, rest: 59 },
+    { date: "2026-12-02", min: 46, max: 120, avg: 74, low: 53, rest: 59, sleepLow: 47 },
     { date: "2026-12-03" },
   ];
-  assert.equal(heartMetric(days, "rest"), 57);
+  assert.equal(heartMetric(days, "rest"), 54);
+  assert.equal(heartMetric(days, "sleepRest"), 47);
   assert.equal(heartMetric(days, "avg"), 72);
   assert.equal(heartMetric(days, "min"), 46);
   assert.equal(heartMetric(days, "max"), 150);
@@ -224,4 +230,47 @@ test("heart rate per clock hour: lowest, highest and average, empty hours left o
     { t: at(2026, 12, 1, 9, 0), bpm: 120 }, { t: at(2026, 12, 2, 0, 10), bpm: 50 },
   ], day);
   assert.deepEqual(r, [{ hour: 7, min: 60, max: 90, avg: 75 }, { hour: 9, min: 120, max: 120, avg: 120 }]);
+});
+
+test("race times match Daniels' VDOT tables to within a few seconds a km", () => {
+  const near = (sec: number, want: number, perKm: number, km: number) => assert.ok(Math.abs(sec - want) <= perKm * km, `${sec} vs ${want}`);
+  near(raceSeconds(50, 5000), 19 * 60 + 57, 3, 5);
+  near(raceSeconds(50, 10000), 41 * 60 + 21, 3, 10);
+  near(raceSeconds(50, 42195), 3 * 3600 + 10 * 60 + 49, 3, 42.2);
+  near(raceSeconds(40, 5000), 24 * 60 + 8, 3, 5);
+  assert.ok(raceSeconds(55, 10000) < raceSeconds(50, 10000));
+  assert.ok(Number.isNaN(raceSeconds(0, 5000)));
+});
+
+test("race fitness from a run's time is the inverse of the race prediction", () => {
+  assert.ok(Math.abs(vdotOf(5000, 19 * 60 + 57) - 50) < 0.3);
+  assert.ok(Math.abs(vdotOf(5000, 28 * 60 + 20) - 32.6) < 0.6); // 5:40 a km
+  assert.ok(Math.abs(raceSeconds(vdotOf(10000, 2700), 10000) - 2700) < 1);
+  assert.equal(bestVdot([30, 33, 31]), 33);
+  assert.equal(bestVdot([30, 40, 32]), 32); // one far above the rest: left out
+  assert.ok(Number.isNaN(bestVdot([])));
+});
+
+test("training load: hard minutes count more, and form follows fitness and fatigue", () => {
+  assert.equal(trimp(0, 150, 50, 190), 0);
+  assert.ok(trimp(60, 170, 50, 190) > 2 * trimp(60, 120, 50, 190));
+  const days = Array.from({ length: 60 }, (_, i) => ({ date: String(i), load: i < 50 ? 60 : 0 }));
+  const s = loadSeries(days);
+  assert.ok(s[49].fitness > 40 && s[49].fatigue > s[49].fitness); // steady training: tired, fit
+  assert.ok(s[59].form > 0 && s[59].fatigue < s[59].fitness);       // ten days off: fresh
+  assert.equal(formState(50, 5), "fresh");
+  assert.equal(formState(50, -2), "balanced");
+  assert.equal(formState(50, -10), "building");
+  assert.equal(formState(50, -20), "tired");
+  assert.equal(formState(2, -20), "unknown");
+});
+
+test("efficiency: metres per heartbeat, and back to a pace at a heart rate", () => {
+  const e = efficiency(10000, 3000, 150); // 10 km in 50 min at 150 bpm: 200 m/min
+  assert.ok(Math.abs(e - 200 / 150) < 1e-9);
+  assert.ok(Math.abs(paceAtHr(e, 150) - 300) < 1e-6); // 5:00 a km
+  assert.equal(median([3, 1, 2]), 2);
+  assert.equal(median([4, 1, 2, 3]), 2.5);
+  const pts = [0, 1, 2, 3, 4].map((d) => ({ t: d * 86_400_000, v: d }));
+  assert.deepEqual(rollingMedian(pts, 28, 3).map((p) => p.v), [1, 1.5, 2]);
 });

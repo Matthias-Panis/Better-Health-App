@@ -21,7 +21,10 @@ const SPORT_GROUPS = [
 const OTHER_SPORT = { label: "Other workouts", types: null };
 
 /** Which group a workout belongs to. */
-function sportGroupOf(s) { return SPORT_GROUPS.find((g) => g.types.includes(s.type)) || OTHER_SPORT; }
+function sportGroupOf(s) {
+  if (s.origin === "com.sbs.train") return SPORT_GROUPS.find((g) => g.label === "Strength"); // MacroFactor Workouts: gym only
+  return SPORT_GROUPS.find((g) => g.types.includes(s.type)) || OTHER_SPORT;
+}
 
 /** [{group, sessions}] for every group you have done, the most sessions first. */
 function sportsDone() {

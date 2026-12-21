@@ -7,6 +7,7 @@ function renderHome(el) {
   const today = todayStr();
   el.innerHTML = homeHeader(today) + `<div class="stack">
     ${connectCard()}
+    ${insightsCard()}
     ${stepsTile(today)}
     <div class="grid2">${sleepTile(today)}${heartTile(today)}</div>
     ${activityTile()}
@@ -18,6 +19,7 @@ function renderHome(el) {
   $("#syncBtn", el).addEventListener("click", () => syncNow(false));
   const w = $("#weightTile", el);
   if (w) w.addEventListener("click", () => { if (!Bridge.openWeightTrend()) toast("Weight Trend is not installed"); });
+  bindInsights(el);
   const c = $("#connectBtn", el);
   if (c) c.addEventListener("click", connectHealth);
   renderSyncState();
@@ -108,8 +110,10 @@ function nutritionTile(today) {
 
 /** "MacroFactor" for its package, otherwise the package name. */
 function sourceName(origins) {
-  const names = { "com.sbs.diet": "MacroFactor", "com.sec.android.app.shealth": "Samsung Health" };
+  const names = { "com.sbs.diet": "MacroFactor", "com.sbs.train": "MacroFactor Workouts", "com.sec.android.app.shealth": "Samsung Health",
+    "com.strava": "Strava", "com.google.android.apps.fitness": "Fitbit" };
   const o = (origins || [])[0];
+  if (o && o.startsWith("com.android.healthconnect.phone")) return "This phone"; // the phone's own step counter
   return names[o] || o || "";
 }
 
@@ -133,19 +137,26 @@ function activityTile() {
   const cells = dist ? [cell("Distance", fmtKm(s.distance), "km"), cell("Pace", fmtPace(dur / (s.distance / 1000)), "/km"), cell("Time", fmtDuration(dur))]
     : [cell("Time", fmtDuration(dur)), s.kcal ? cell("Calories", fmtInt(s.kcal), "kcal") : "", s.avgHr ? cell("Heart rate", Math.round(s.avgHr), "bpm") : ""];
   const extra = [dist && s.avgHr ? `${Math.round(s.avgHr)} bpm avg` : "", dist && s.kcal ? `${fmtInt(s.kcal)} kcal` : ""].filter(Boolean).join(" · ");
-  return `<button class="tile wide" data-open="pRun" data-id="${esc(s.id)}"><div class="tk"><i>${icon(exerciseIcon(s.type))}</i>${esc(exerciseName(s.type))}<span class="when">${esc(capFirst(fmtRelDay(localDate(s.start))))}</span></div>
+  return `<button class="tile wide" data-open="pRun" data-id="${esc(s.id)}"><div class="tk"><i>${icon(exerciseIcon(s.type, s.origin))}</i>${esc(exerciseName(s.type))}<span class="when">${esc(capFirst(fmtRelDay(localDate(s.start))))}</span></div>
     <div class="trio">${cells.join("")}</div>
     ${extra ? `<div class="small mute num" style="margin-top:6px">${extra}</div>` : ""}</button>`;
 }
 
 const capFirst = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 
+/** VO2 max, always when there is a value: how it moved over 4 weeks; without one, why not. Opens its page. */
 function vo2Banner() {
-  const c = vo2Change();
-  if (!c || c.delta === 0) return "";
-  const up = c.delta > 0;
+  const { points: v, estimated } = vo2Points();
+  if (!v.length) {
+    const why = vo2Missing();
+    return why ? `<button class="banner" data-open="pVo2"><span class="ico">${icon("trend")}</span>
+      <span><b>VO2 max: no estimate yet</b><br><span class="mute">${esc(why)}</span></span></button>` : "";
+  }
+  const last = v[v.length - 1], before = [...v].reverse().find((x) => x.t <= last.t - 28 * DAY_MS);
+  const d = before ? last.value - before.value : 0;
+  const move = !before ? "Tap to see the trend." : Math.abs(d) < 0.25 ? "Steady over the last 4 weeks." : `${d > 0 ? "Up" : "Down"} ${Math.abs(d).toFixed(1)} over the last 4 weeks.`;
   return `<button class="banner" data-open="pVo2"><span class="ico">${icon("trend")}</span>
-    <span><b>VO2 max ${up ? "up" : "down"} to ${Math.round(c.value)}</b>${c.estimated ? ` <span class="esttag">estimate</span>` : ""}<br><span class="mute">${up ? "Your fitness is improving." : "A small dip; it moves slowly."} Tap to see the trend.</span></span></button>`;
+    <span><b>VO2 max ${last.value.toFixed(1)}</b>${estimated ? ` <span class="esttag">estimate</span>` : ""}<br><span class="mute">${move} ${estimated ? `Last run ${esc(fmtRelDay(localDate(last.t)))}.` : ""}</span></span></button>`;
 }
 
 registerPage("pHome", renderHome);

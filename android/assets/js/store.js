@@ -5,6 +5,9 @@
 const DEFAULT_SETTINGS = {
   stepGoal: 10000, kcal: 2400, protein: 160, carbs: 260, fat: 75,
   sleepTargetMin: 450, maxHr: 190, theme: "color",
+  birthYear: null, // for the max heart rate estimate (max-heart.js)
+  onlyTracked: false, // hide workouts detected automatically or logged with only a time
+  maxHrOwn: false, // the max heart rate typed in yourself, not estimated from your age
   weather: null, // weather for workouts: null = not asked yet, true = allowed, false = no
 };
 
@@ -23,7 +26,11 @@ function emptyData() {
 
 function loadStore() {
   try { Store.data = { ...emptyData(), ...JSON.parse(Bridge.loadText("data") || "{}") }; } catch (e) { Store.data = emptyData(); }
-  try { Store.settings = { ...DEFAULT_SETTINGS, ...JSON.parse(Bridge.loadText("settings") || "{}") }; } catch (e) { /* defaults */ }
+  let saved = {};
+  try { saved = JSON.parse(Bridge.loadText("settings") || "{}"); } catch (e) { /* defaults */ }
+  Store.settings = { ...DEFAULT_SETTINGS, ...saved };
+  if (!("maxHrOwn" in saved) && saved.maxHr && saved.maxHr !== 190) Store.settings.maxHrOwn = true; // set before the age estimate came
+  applyAgeMaxHr();
 }
 
 function saveData() { Bridge.saveText("data", JSON.stringify(Store.data)); }
@@ -38,10 +45,17 @@ function mergeSync(res) {
   if (res.steps) mergeDaily(d.steps, res.steps, sinceDate, (x) => x.value);
   if (res.nutrition) mergeDaily(d.nutrition, res.nutrition, sinceDate, (x) => x);
   if (res.sleep) mergeSessions(d.sleep, res.sleep, res.since);
-  if (res.exercise) mergeSessions(d.exercise, res.exercise, res.since);
+  if (res.exercise) {
+    mergeSessions(d.exercise, res.exercise, res.since);
+    if (res.since <= Date.now() - 399 * DAY_MS) d.exerciseV = EXERCISE_V;
+  }
   if (res.vo2) d.vo2 = d.vo2.filter((v) => v.t < res.since).concat(res.vo2).sort((a, b) => a.t - b.t);
   if (res.hourly) d.hourly = res.hourly;
-  if (res.heart) { mergeDaily(d.heart, res.heart, localDate(res.heartSince ?? res.since), (x) => x); d.heartSynced = true; }
+  if (res.heart) {
+    mergeDaily(d.heart, res.heart, localDate(res.heartSince ?? res.since), (x) => x);
+    d.heartSynced = true;
+    if ((res.heartSince ?? res.since) <= Date.now() - 399 * DAY_MS) d.heartV = HEART_V; // all of it read again
+  }
   d.errors = res.errors || [];
   d.lastSync = Date.now();
   saveData();
@@ -65,12 +79,18 @@ function keepFilled(s, before) {
   return s;
 }
 
+/** 2: workouts carry how they were recorded (method) and whether they have a route. Read again once, in full. */
+const EXERCISE_V = 2;
+
+/** 3: day heart rate and resting without the time asleep, resting asleep apart. Older data is read again once, in full. */
+const HEART_V = 3;
+
 /** Ask for everything since the last sync (two days of overlap), or 400 days the first time; heart rate the same, on its own. */
 function syncNow(full) {
   if (Store.syncing || !isConnected(Store.perms)) return;
   const last = Store.data.lastSync, all = Date.now() - 400 * DAY_MS;
-  const since = !full && last ? last - 2 * DAY_MS : all;
-  const heartSince = !full && last && Store.data.heartSynced ? last - 2 * DAY_MS : all;
+  const since = !full && last && Store.data.exerciseV === EXERCISE_V ? last - 2 * DAY_MS : all;
+  const heartSince = !full && last && Store.data.heartSynced && Store.data.heartV === HEART_V ? last - 2 * DAY_MS : all;
   Store.syncing = true;
   renderSyncState();
   Bridge.sync(since, heartSince);
@@ -110,19 +130,11 @@ function scoreFor(date, all) {
 }
 
 /** Workouts, newest first. */
+/** Your workouts, newest first; with "only tracked workouts" on, without the ones you did not record. */
 function sessions() {
-  return Object.values(Store.data.exercise).sort((a, b) => b.start - a.start);
+  const all = Object.values(Store.data.exercise);
+  return (Store.settings.onlyTracked ? all.filter(isTracked) : all).sort((a, b) => b.start - a.start);
 }
 
 function latestVo2() { const v = Store.data.vo2; return v.length ? v[v.length - 1] : null; }
 
-/** VO2 max that changed in the last 14 days: {value, delta}, or null. */
-function vo2Change() {
-  const { points: v, estimated } = vo2Points(); // Samsung's own value when Health Connect has it, else the estimate from runs
-  if (v.length < 2) return null;
-  const last = v[v.length - 1];
-  if (Date.now() - last.t > 14 * DAY_MS) return null;
-  const prev = [...v].reverse().find((x) => Math.round(x.value) !== Math.round(last.value));
-  if (!prev) return null;
-  return { value: last.value, delta: Math.round(last.value) - Math.round(prev.value), estimated };
-}

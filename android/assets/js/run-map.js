@@ -9,7 +9,7 @@ const RunMap = { route: null, view: null, fit: null, box: null, pts: null, color
 
 /** The map's HTML; bindRunMap fills it once it is on the page. */
 function routeMap(route) {
-  const W = Math.min(window.innerWidth, 480) - 24, H = RunMap.H;
+  const W = window.innerWidth - 24, H = RunMap.H;
   const v = fitView(route.pts.map(([lat, lon]) => ({ lat, lon })), W, H, 22);
   if (!v) return "";
   const pts = thin(route.pts.filter((x) => x[0] != null && Number.isFinite(x[2])), 500);

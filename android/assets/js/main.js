@@ -4,6 +4,7 @@
 function start() {
   loadStore();
   applyThemeColors();
+  applyAnimScale();
   watchTheme();
   initNav();
   showBuildFooter();
@@ -24,7 +25,7 @@ window.onHealthData = function (res) {
   renderAll();
   startBackfill();
   stravaImport();
-  if (res.errors && res.errors.length && Store.perms !== "sample") toast("Some data could not be read: see Settings › Data check");
+  if (res.errors && res.errors.length && Store.perms !== "sample") toast("Some data could not be read: see Settings › Debug");
 };
 
 /** All steps from before the synced period (read once): fills in days not known yet. */
@@ -46,6 +47,7 @@ window.onHealthStatus = function () {
 /** Back in the app: permissions may have changed, and new data may be there. */
 window.onAppResume = function () {
   applyThemeColors();
+  applyAnimScale(); // the speed may have been changed in Settings meanwhile
   refreshPermissions();
   renderAll(); // at once: data from other apps (the trend weight) may have changed while you were away
   if (isConnected(Store.perms) && Date.now() - Store.data.lastSync > 2 * MIN_MS) syncNow(false);

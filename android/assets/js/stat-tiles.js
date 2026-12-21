@@ -34,8 +34,9 @@ function tintOf(label) { return TILE_TINTS[label] ? ` tint tint-${TILE_TINTS[lab
 /** One tile: a small label, the big number with its unit, and an optional line under it. */
 function statTile(label, value, unit, sub, cls, look) {
   const ic = (look && look.ic) || TILE_ICONS[label], tint = look && look.tint ? ` tint tint-${look.tint}` : tintOf(label);
-  return `<div class="stat ${cls || ""}${tint}${ic ? " hasic" : ""}"><div class="k">${ic ? icon(ic) : ""}${esc(label)}</div>
-    <div class="n num">${value}${unit ? `<span class="u">${esc(unit)}</span>` : ""}</div>${sub ? `<div class="s">${sub}</div>` : ""}</div>`;
+  const open = look && look.open, tag = open ? "button" : "div"; // look.open: a page to open when tapped
+  return `<${tag} class="stat ${cls || ""}${tint}${ic ? " hasic" : ""}${open ? " tap" : ""}"${open ? ` data-open="${open}"` : ""}><div class="k">${ic ? icon(ic) : ""}${esc(label)}</div>
+    <div class="n num">${value}${unit ? `<span class="u">${esc(unit)}</span>` : ""}</div>${sub ? `<div class="s">${sub}</div>` : ""}</${tag}>`;
 }
 
 /** Tiles two to a row. */

@@ -9,6 +9,8 @@
   .card,.tile{border:1px solid #1c1c1c}
   #tabbar{background:rgba(24,24,24,.88)!important;border-color:#2a2a2a!important}
   .chips button.on{background:#2a2a2a!important}
+  .chips.pills .cpill{background:#2a2a2a!important}
+  .chips.pills button.on{background:none!important}
 }
 /* Colorful theme: each area has its own color (Settings › Colors). Without it, one accent: the phone's. */
 :root{--m-prot:#2f7fd8;--m-carb:#2b9a4b;--m-fat:#8e55d6}
@@ -45,7 +47,7 @@ svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.2;stro
 header.home{display:flex;justify-content:space-between;align-items:center;padding:18px 16px 2px}
 header.home h1{margin:0;font-size:21px;font-weight:700;letter-spacing:-.2px}
 .hbtns{display:flex;gap:8px}
-.spin svg{animation:spin .9s linear infinite}
+.spin svg{animation:spin calc(.9s*var(--anim,1)) linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 .status{padding:0 16px;font-size:12.5px;color:var(--mute)}
 
@@ -170,7 +172,7 @@ header.home h1{margin:0;font-size:21px;font-weight:700;letter-spacing:-.2px}
 .field label small{display:block;font-size:12.5px;color:var(--mute)}
 .field input{width:110px;min-height:44px;padding:8px 12px;border:1.5px solid transparent;border-radius:12px;background:var(--field);color:var(--ink);font:700 16px Roboto,sans-serif;text-align:right;outline:none}
 .field input:focus{border-color:var(--teal)}
-.nav{display:flex;align-items:center;gap:14px;width:100%;min-height:54px;padding:0 4px;border:0;background:none;text-align:left;font-size:15.5px;font-weight:500;border-top:1px solid var(--line)}
+.nav{display:flex;align-items:center;gap:14px;width:100%;min-height:54px;padding:0 4px;border:0;background:none;color:var(--ink);text-align:left;font-size:15.5px;font-weight:500;border-top:1px solid var(--line)}
 .nav:first-of-type{border-top:0}
 .nav svg{color:var(--tealtx)}
 .nav::after{content:"›";margin-left:auto;font-size:22px;color:var(--mute)}
@@ -202,18 +204,18 @@ table.t td:nth-child(2){text-align:right;font-weight:700;padding-left:8px}
 .sbars .track{position:relative;display:flex;align-items:flex-end;gap:8px;height:100%;padding:0;width:max-content}
 .sbars .col{flex:none;width:var(--colw,42px)}
 /* slim rounded bars in one color; the selected one stands out; the scale follows the bars in view */
-.sbars .col .b{width:var(--bw,46%);border-radius:999px;background:var(--tealtx);transition:height .25s,margin-bottom .25s}
+.sbars .col .b{width:var(--bw,46%);border-radius:999px;background:var(--tealtx);transition:height calc(.25s*var(--anim,1)),margin-bottom calc(.25s*var(--anim,1))}
 .sbars .col .b.now{box-shadow:none}
 .sbars .col .b{position:relative}
-.sbars .col .b .mk{position:absolute;left:-3px;right:-3px;height:3px;border-radius:2px;background:var(--tealtx);transform:translateY(50%);transition:bottom .25s}
+.sbars .col .b .mk{position:absolute;left:-3px;right:-3px;height:3px;border-radius:2px;background:var(--tealtx);transform:translateY(50%);transition:bottom calc(.25s*var(--anim,1))}
 .sbars .col.sel .b{background:var(--ink);box-shadow:none}
 .sbars .col .v{min-height:6px}
-.sbars .goal{border-top:1.5px solid var(--ink);opacity:.4;transition:bottom .25s}
-.sbars .tick{transition:bottom .25s}
+.sbars .goal{border-top:1.5px solid var(--ink);opacity:.4;transition:bottom calc(.25s*var(--anim,1))}
+.sbars .tick{transition:bottom calc(.25s*var(--anim,1))}
 .glegend .rangesw{width:7px;height:14px;margin-left:0;border-radius:4px;background:var(--tealtx)}
 .glegend .mksw{width:8px;height:8px;margin-left:12px;border-radius:50%;box-shadow:0 0 0 2px var(--ink)}
 /* line rows: dots joined by a line */
-.tick,.tickl{transition:bottom .25s,opacity .25s}.tick.fresh,.tickl.fresh{opacity:0}
+.tick,.tickl{transition:bottom calc(.25s*var(--anim,1)),opacity calc(.25s*var(--anim,1))}.tick.fresh,.tickl.fresh{opacity:0}
 /* heart rate per hour: 24 range pills */
 .hranges{position:relative;margin-right:30px;height:150px}
 .hranges .tick span{position:absolute;right:-30px;top:-7px;width:26px;text-align:right;font-size:10.5px;color:var(--mute)}
@@ -236,8 +238,8 @@ table.t td:nth-child(2){text-align:right;font-weight:700;padding-left:8px}
 .sbars .l2{font-size:10.5px;color:var(--mute);margin-top:-4px}
 .sbars .col.sel .l2{color:var(--ink);font-weight:700}
 /* steps summary card and average line */
-.avg{position:absolute;left:0;right:0;height:2px;background:repeating-linear-gradient(90deg,var(--ink) 0 3px,transparent 3px 7px);opacity:.75;pointer-events:none;transition:bottom .25s}
-.avgl{position:absolute;right:8px;padding:0 5px;border-radius:5px;background:var(--field);font-size:10.5px;font-weight:600;line-height:16px;color:var(--ink);pointer-events:none;transition:bottom .25s}
+.avg{position:absolute;left:0;right:0;height:2px;background:repeating-linear-gradient(90deg,var(--ink) 0 3px,transparent 3px 7px);opacity:.75;pointer-events:none;transition:bottom calc(.25s*var(--anim,1))}
+.avgl{position:absolute;right:8px;padding:0 5px;border-radius:5px;background:var(--field);font-size:10.5px;font-weight:600;line-height:16px;color:var(--ink);pointer-events:none;transition:bottom calc(.25s*var(--anim,1))}
 /* grid, goal and average lines sit behind the bars */
 .tlines{position:absolute;inset:0;pointer-events:none}
 .sbars .col{position:relative;z-index:1}
@@ -256,7 +258,7 @@ table.sum{margin-top:10px;font-size:13.5px}table.sum td:first-child{color:var(--
 .nighthr .npills i{position:absolute;border-radius:999px;background:var(--mute);opacity:.45}
 .nighthr svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
 .nighthr path{fill:none;stroke:var(--tealtx);stroke-width:2;stroke-linejoin:round;vector-effect:non-scaling-stroke}
-.glegend .rangesw.mutesw{background:var(--mute);opacity:.45}
+.glegend .rangesw.mutesw{background:var(--mute)}
 /* summary tiles (stat-tiles.js) */
 .stats2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px}
 .stat{padding:12px 14px;border-radius:16px;background:var(--field)}
@@ -302,7 +304,7 @@ table.sum{margin-top:10px;font-size:13.5px}table.sum td:first-child{color:var(--
 /* swiping between Days, Weeks, Months: the new one slides in */
 @keyframes slideL{from{opacity:.3;transform:translateX(28px)}to{opacity:1;transform:none}}
 @keyframes slideR{from{opacity:.3;transform:translateX(-28px)}to{opacity:1;transform:none}}
-.slide-l{animation:slideL .22s ease-out}.slide-r{animation:slideR .22s ease-out}
+.slide-l{animation:slideL calc(.22s*var(--anim,1)) ease-out}.slide-r{animation:slideR calc(.22s*var(--anim,1)) ease-out}
 /* Sleep, Weeks: the week's nights (sleep-weeks.js) */
 .wnights{display:flex;gap:6px;margin-top:10px}
 .wn{flex:1;display:flex;flex-direction:column;align-items:center;gap:5px;padding:0;border:0;background:none;font:inherit;font-size:11px;color:var(--mute)}
@@ -431,3 +433,168 @@ table.sum{margin-top:10px;font-size:13.5px}table.sum td:first-child{color:var(--
 .stravabtns{display:flex;gap:8px;margin-top:12px}.stravabtns .sec{flex:1}
 .field input#stravaSecret,.field input#stravaId{width:170px;font-weight:600}
 .linkbtn{display:inline;padding:0;border:0;background:none;color:var(--tealtx);font:inherit;font-weight:700;text-decoration:underline;cursor:pointer}
+/* Settings, like the Weight Trend app (settings.js, settings-pages.js) */
+.menu{padding:6px}
+.menu .nav{gap:16px;min-height:60px;padding:8px 14px;border-top:0;border-radius:16px}
+.menu .nav:active{background:var(--soft)}
+.menu .nav svg{width:22px;height:22px;flex:none}
+.menu .navt{display:flex;flex-direction:column;min-width:0}
+.menu .navt small{font-size:12.5px;font-weight:400;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.menu .nav .dot{width:8px;height:8px;margin-left:auto;margin-right:-4px;border-radius:50%;background:var(--bad);flex:none}
+.menu .nav:has(.dot)::after{margin-left:0}
+.brand,.hcstate{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.brand .logo,.hcstate .logo{display:flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:14px;flex:none;background:var(--teal);color:var(--onteal)}
+.hcstate .logo.off{background:var(--field);color:var(--mute)}
+.brand b,.hcstate b{display:block;font-size:17px}.brand span,.hcstate div>span{font-size:13px;color:var(--mute)}
+.hcstate>div,.brand>div{flex:1;min-width:0}.hcstate .pri{flex-basis:100%;margin-top:4px}
+.vrow{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0}
+.vrow+.vrow{border-top:1px solid var(--line)}
+.vrow label{font-size:15px}.vrow label small{display:block;font-size:12.5px;color:var(--mute)}
+.vf{display:inline-flex;align-items:center;gap:6px;flex:none;color:var(--mute);font-size:13.5px}
+.vf input{width:84px;min-height:40px;padding:4px 10px;border:1.5px solid transparent;border-radius:10px;background:var(--field);color:var(--ink);font:700 15px Roboto,sans-serif;text-align:right;font-variant-numeric:tabular-nums;outline:none}
+.vf input:focus{border-color:var(--teal)}
+.vf span{min-width:30px}
+/* Material 3 switch: a pill track with a round handle that grows and moves when on */
+.sw{display:flex;align-items:center;gap:14px;font-size:15px;cursor:pointer}
+.sw>span{flex:1}.sw small{display:block;margin-top:2px;font-size:12.5px;line-height:1.4;color:var(--mute)}
+.sw input{flex:none;-webkit-appearance:none;appearance:none;position:relative;width:52px;height:32px;margin:0;border:2px solid var(--mute);border-radius:16px;background:var(--field);cursor:pointer;transition:background calc(.15s*var(--anim,1)),border-color calc(.15s*var(--anim,1))}
+.sw input::before{content:"";position:absolute;top:50%;left:6px;width:16px;height:16px;border-radius:50%;background:var(--mute);transform:translateY(-50%);transition:left calc(.18s*var(--anim,1)) cubic-bezier(.2,.8,.2,1),width calc(.15s*var(--anim,1)),height calc(.15s*var(--anim,1)),background calc(.15s*var(--anim,1))}
+.sw input:checked{background:var(--teal);border-color:var(--teal)}
+.sw input:checked::before{left:22px;width:24px;height:24px;background:var(--onteal)}
+/* the hours asleep in a day's heart rate (heart-day.js) */
+.hcol.asleep i{background:var(--c-sleep,#8e7cf0);opacity:.7}
+.glegend .sleepsw{background:var(--c-sleep,#8e7cf0);opacity:.7}
+/* tiles that open a page (Home's This week) */
+button.stat.tap{display:block;width:100%;border:0;color:inherit;font:inherit;text-align:left;cursor:pointer}
+button.stat.tap:active{transform:scale(.98)}
+/* resting heart rate asleep, a second dash in the heart rate chart */
+.sbars .col .b .mk.mk2,.sbars[data-boxes] .col.sel .b .mk.mk2{background:var(--c-sleep)}
+.glegend .dashsw.sleepdash{background:var(--c-sleep)}
+.hwait{height:178px} /* the day's hourly chart while its readings load (heart-day.js) */
+/* the heart rate chart (heart-chart.js): narrow day bars and an average line, a whole period at once */
+.hhead{position:relative;margin:10px 18px 4px}
+.hhead .chips.pills.hlinechips{position:absolute;top:56px;right:0;width:170px;margin:0}
+.hnav{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+.hnav .round{width:38px;height:38px}.hnav .round:disabled{opacity:.3}
+.hnav .daterange{margin:0}
+.hchartbox{position:relative;margin:6px 12px 0}
+.hchart{display:block;overflow:visible}
+.hchart .hg{stroke:var(--line);stroke-width:1;stroke-dasharray:3 4}
+.hchart .ht{fill:var(--mute);font:500 11.5px Roboto,sans-serif}.hchart .ht.on{fill:var(--ink);font-weight:700}
+.hchart .hb{fill:var(--mute)}.hchart .hb.on{fill:var(--tealtx)}
+.hchart .hl{fill:none;stroke:var(--tealtx);stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round}
+.hchart .hld{fill:var(--card);stroke:var(--tealtx);stroke-width:2}
+.hchart .hl.night{stroke:var(--c-sleep)}.hchart .hl.nightd{fill:var(--card);stroke:var(--c-sleep);stroke-width:2}
+.hchart .htap{fill:transparent;cursor:pointer}
+.hlegend{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;margin:6px 18px 0}
+.hlegend .chips{flex:none;width:170px;margin:0}
+.hlsw{width:14px;height:3px;margin-left:12px;border-radius:2px;background:var(--tealtx)}.hlsw.night{background:var(--c-sleep)}
+/* the day's hourly chart (heart-day.js), drawn like the period chart */
+.hchart .hb.asleep{fill:var(--c-sleep)}.hchart .hld.asleep{stroke:var(--c-sleep)}
+.hread{min-height:20px;margin-top:4px;color:var(--mute)}.hread b{color:var(--ink)}
+/* the day's heart rate numbers: awake and asleep, three to a row (heart-day.js) */
+.hrow{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+.hrow-t{font-size:12px;font-weight:700;letter-spacing:.3px;text-transform:uppercase;color:var(--tealtx)}
+.hrow.night .hrow-t{color:var(--c-sleep)}
+.hrow .trio{margin-top:4px}.hrow .trio .n{font-size:21px}
+/* suggestions on Home (insights.js): one line each, the explanation on tap */
+.stack>.card.insights{margin:0;padding:4px 6px 4px 14px}
+.insight+.insight{border-top:1px solid var(--line)}
+.ins-line{display:flex;align-items:center;gap:2px}
+.ins-open{flex:1;display:flex;align-items:center;gap:10px;min-width:0;padding:8px 0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.ins-open .ico{display:flex;align-items:center;justify-content:center;flex:none;width:28px;height:28px;border-radius:9px;background:var(--soft);color:var(--tealtx)}
+.ins-open .ico svg{width:16px;height:16px}
+[data-theme="color"] .insight.tint .ico{background:color-mix(in srgb,var(--tint) 15%,transparent);color:var(--tint)}
+.ins-open b{font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.insight.warn .ins-open b::before{content:"";display:inline-block;width:7px;height:7px;margin:0 6px 1px 0;border-radius:50%;background:var(--warn)}
+.ins-x{flex:none;width:34px;height:34px;border:0;border-radius:50%;background:none;color:var(--mute);font-size:19px;line-height:1;cursor:pointer}
+.ins-x:active{background:var(--soft)}
+.ins-more{display:grid;grid-template-rows:0fr;opacity:0;transition:grid-template-rows calc(.24s*var(--anim,1)) ease,opacity calc(.2s*var(--anim,1))}
+.ins-more>div{overflow:hidden;min-height:0}
+.ins-pad{padding:0 8px 10px 38px}
+.insight.open .ins-more{grid-template-rows:1fr;opacity:1}.insight.open .ins-open b{white-space:normal}
+.ins-more small{display:block;font-size:12.5px;line-height:1.4;color:var(--mute)}
+.ins-more .linkbtn{margin-top:4px}
+/* Goals and targets: a colored header per area, − value + steppers (settings-pages.js) */
+.goalcard .gh{display:flex;align-items:center;gap:10px;margin-bottom:6px}.goalcard .gh h2{margin:0}
+.goalcard .ico{display:flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:10px;background:var(--soft);color:var(--tealtx)}
+.goalcard .ico svg{width:17px;height:17px}
+[data-theme="color"] .goalcard.tint .ico{background:color-mix(in srgb,var(--tint) 15%,transparent);color:var(--tint)}
+[data-theme="color"] .goalcard.tint .vf input:focus{border-color:var(--tint)}
+.gnote{margin-top:6px;padding-top:10px;border-top:1px solid var(--line);line-height:1.45}
+/* moving between pages (nav.js): a sub page slides in from the right, back from the left, a tab fades up */
+@keyframes pagePush{from{opacity:0;transform:translateX(40px)}to{opacity:1;transform:none}}
+@keyframes pagePop{from{opacity:0;transform:translateX(-40px)}to{opacity:1;transform:none}}
+@keyframes pageFade{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+main.page.in-push{animation:pagePush calc(.26s*var(--anim,1)) cubic-bezier(.2,.8,.2,1)}
+main.page.in-pop{animation:pagePop calc(.26s*var(--anim,1)) cubic-bezier(.2,.8,.2,1)}
+main.page.in-fade{animation:pageFade calc(.22s*var(--anim,1)) ease-out}
+/* animations off on the phone (anim.js) */
+.noanim *,.noanim *::before,.noanim *::after{animation:none!important;transition:none!important}
+.vchips{margin:0 0 6px}.vchips button{flex:1}
+.vplot{touch-action:pan-y}.vplot .tchart{touch-action:pan-y}
+/* charts and cards coming in (heart.js, heart-day.js, vo2-zoom.js, sleep-why.js); the speed follows the phone (anim.js) */
+@keyframes barUp{from{transform:scaleY(.04);opacity:.4}to{transform:none}}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+@keyframes riseIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.hchartbox.grow .hb,#heartHours .hb{transform-box:fill-box;transform-origin:50% 100%;animation:barUp calc(.38s*var(--anim,1)) cubic-bezier(.2,.8,.2,1) both}
+.hchartbox.grow .hl,.hchartbox.grow .hld,#heartHours .hl,#heartHours .hld{animation:fadeIn calc(.3s*var(--anim,1)) calc(.12s*var(--anim,1)) ease-out both}
+#heartDay>.card{animation:riseIn calc(.22s*var(--anim,1)) ease-out}
+.vplot.fresh svg{animation:fadeIn calc(.25s*var(--anim,1)) ease-out}
+[data-note]:not([hidden]){animation:riseIn calc(.2s*var(--anim,1)) ease-out}
+/* Troubleshooting (troubleshoot.js) */
+.chk{display:grid;grid-template-columns:24px 92px 1fr;align-items:center;gap:8px;padding:8px 0;font-size:14px}
+.chk+.chk{border-top:1px solid var(--line)}
+.chk span:last-child{font-size:13px;color:var(--mute)}
+.chki{display:flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;font-size:12px;font-weight:700;background:var(--soft);color:var(--mute)}
+.chk.ok .chki{background:color-mix(in srgb,var(--ok) 18%,transparent);color:var(--ok)}
+.chk.bad .chki{background:color-mix(in srgb,var(--bad) 18%,transparent);color:var(--bad)}.chk.bad span:last-child{color:var(--bad)}
+.rawcheck summary{cursor:pointer;font-weight:600}.rawcheck h3{margin:14px 0 6px;font-size:14px}
+/* Performance (perf-page.js, perf-chart.js, run-compare.js) */
+.race{display:grid;grid-template-columns:1fr auto;grid-template-areas:"n t" "p c";column-gap:12px;padding:9px 0}
+.race+.race{border-top:1px solid var(--line)}
+.race b{grid-area:n;font-size:14.5px}.race .rt{grid-area:t;font-size:19px;font-weight:700;text-align:right}
+.race .rp{grid-area:p;font-size:12.5px;color:var(--mute)}.race small{grid-area:c;font-size:12.5px;text-align:right}
+.good{color:var(--ok)}.worse{color:var(--warn)}
+.bigline{display:flex;align-items:baseline;gap:6px;margin-top:4px}.bigline .big{font-size:30px;font-weight:700;color:var(--tealtx)}.bigline .u{font-size:13px;color:var(--mute)}
+.perfchart .pl{fill:none;stroke-width:2.4;stroke-linejoin:round;stroke-linecap:round}
+.perfchart .pl.teal{stroke:var(--tealtx)}.perfchart .pl.fatigue{stroke:var(--mute);stroke-width:1.2;opacity:.55}
+.perfchart .pl-dot{fill:var(--tealtx)}
+.formword{margin:2px 0 2px;font-size:24px;font-weight:700;color:var(--tealtx)}
+.formword.building{color:var(--warn)}.formword.tired{color:var(--bad)}.formword.unknown{color:var(--mute);font-size:18px}
+.mixbars{display:flex;align-items:flex-end;gap:6px;height:130px;margin-top:4px}
+.mixcol{flex:1;display:flex;flex-direction:column;align-items:center;height:100%;min-width:0}
+.mixbar{flex:1;display:flex;flex-direction:column;justify-content:flex-end;width:62%;max-width:26px;border-radius:6px;overflow:hidden}
+.mixbar i{display:block;width:100%}
+.mixbar .easy,.psw.easy{background:var(--tealtx)}.mixbar .mod,.psw.mod{background:var(--warn)}.mixbar .hard,.psw.hard{background:var(--bad)}
+.mixv{font-size:10.5px;color:var(--mute);height:14px}.mixl{margin-top:4px;font-size:10.5px;color:var(--mute);white-space:nowrap}
+.mixbar i{transform-origin:50% 100%;animation:barUp calc(.38s*var(--anim,1)) cubic-bezier(.2,.8,.2,1) both}
+.plegend{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:6px;font-size:12px;color:var(--mute)}
+.plegend span{display:inline-flex;align-items:center;gap:6px}
+.psw{display:inline-block;width:14px;height:3px;border-radius:2px;background:var(--tealtx)}.psw.fatigue{background:var(--mute);opacity:.7}
+.psw.box{width:10px;height:10px;border-radius:3px}
+
+.actfilter .fsep{flex:none;width:1px;margin:6px 2px;background:var(--line)}
+.actfilter button.tog.on{background:var(--card);border-color:var(--tealtx);color:var(--tealtx)}
+.actfilter button.tog.on span{color:var(--tealtx);opacity:.8}
+.loadhelp{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
+.loadhelp summary{cursor:pointer;color:var(--tealtx);font-size:13.5px;font-weight:600}
+.loadhelp div{margin-top:8px;line-height:1.5}
+.loadhelp b{color:var(--ink)}
+.chips.pills{position:relative}
+.chips.pills .cpill{z-index:2;pointer-events:none;overflow:hidden;position:absolute;top:3px;bottom:3px;left:3px;width:calc((100% - 6px - (var(--n) - 1) * 2px) / var(--n));border-radius:999px;background:var(--card);box-shadow:0 1px 3px rgba(0,0,0,.12);transform:translateX(calc(var(--i) * (100% + 2px)));transition:transform calc(.25s*var(--anim,1)) cubic-bezier(.2,.8,.2,1)}
+.chips.pills.drag .cpill{transition:none}
+.chips.pills button{position:relative;z-index:1;transition:color calc(.2s*var(--anim,1))}
+.chips.pills button.on{background:none;box-shadow:none;color:var(--mute)}
+.chips.pills .cpill-in{position:absolute;top:0;bottom:0;left:0;display:flex;gap:2px;width:calc(var(--n) * 100% + (var(--n) - 1) * 2px);transform:translateX(calc(var(--i) * (-100% - 2px) / var(--n)));transition:transform calc(.25s*var(--anim,1)) cubic-bezier(.2,.8,.2,1)}
+.chips.pills.drag .cpill-in{transition:none}
+.chips.pills .cpill-in span{flex:1;display:flex;align-items:center;justify-content:center;color:var(--tealtx);font-size:14px;font-weight:600;white-space:nowrap}
+.chips.five.pills .cpill-in span{font-size:13.5px}
+.swpeek{position:absolute;top:0;left:0;right:0;pointer-events:none}
+.hscroll{margin-right:32px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;scroll-snap-type:x mandatory;overscroll-behavior-x:contain}
+.hscroll::-webkit-scrollbar{display:none}
+.hstrack{position:relative;height:210px}
+.hsnaps{position:absolute;inset:0;display:flex}.hsnaps i{flex:none;width:var(--slot);scroll-snap-align:start}
+.hplot{position:absolute;inset:0}.hplot svg{position:absolute;left:0;top:0}
+.hscalebox{position:absolute;top:0;right:0;width:32px}
+.chips.small.pills .cpill-in span{font-size:13px}

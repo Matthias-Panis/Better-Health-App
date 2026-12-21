@@ -5,8 +5,7 @@
 
 /** Days and Weeks for Sleep (no Months: a month's average hardly moves). */
 function sleepChips(on) {
-  const b = (r, label) => `<button data-range="${r}" class="${on === r ? "on" : ""}">${label}</button>`;
-  return `<div class="chips">${b("days", "Night")}${b("weeks", "Week")}</div>`;
+  return pillChips(on, [["days", "Night"], ["weeks", "Week"]]);
 }
 
 function renderSleepWeeks(el, all, dates) {
@@ -109,9 +108,8 @@ function bindSleepRange(el) {
   const go = (r, dir) => {
     SleepView.range = r;
     renderSleep(el);
-    if (dir) slideIn(el, dir);
-    else window.scrollTo(0, 0);
+    if (!dir) window.scrollTo(0, 0); // a swipe brings its own slide (swipeRanges)
   };
-  for (const b of el.querySelectorAll("[data-range]")) b.addEventListener("click", () => go(b.dataset.range, 0));
-  swipeRanges(el, ["days", "weeks"], () => SleepView.range, go);
+  for (const b of el.querySelectorAll("[data-range]")) b.addEventListener("click", () => { const from = pillAt(el); go(b.dataset.range, 0); slidePill(el, from); });
+  swipeRanges(el, ["days", "weeks"], () => SleepView.range, go, (r, box) => renderOff(SleepView, () => { SleepView.range = r; }, renderSleep, box));
 }

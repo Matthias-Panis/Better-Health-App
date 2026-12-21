@@ -69,10 +69,9 @@ function bindRangeChips(el) {
   swipeRanges(el, STEPS_VIEWS, () => StepsView.view, (v, dir) => {
     setStepsView(v);
     renderSteps(el);
-    slideIn(el, dir);
-  });
+  }, (v, box) => renderOff(StepsView, () => setStepsView(v), renderSteps, box));
   for (const b of el.querySelectorAll("[data-range]")) {
-    b.addEventListener("click", () => { setStepsView(b.dataset.range); renderSteps(el); window.scrollTo(0, 0); });
+    b.addEventListener("click", () => { const from = pillAt(el); setStepsView(b.dataset.range); renderSteps(el); slidePill(el, from); window.scrollTo(0, 0); });
   }
 }
 
