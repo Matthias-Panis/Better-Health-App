@@ -5,6 +5,7 @@
 const DEFAULT_SETTINGS = {
   stepGoal: 10000, kcal: 2400, protein: 160, carbs: 260, fat: 75,
   sleepTargetMin: 450, maxHr: 190, theme: "color",
+  accent: 0, // the color picked from the phone's palette, 1 to 12 (theme.js); 0 = none picked
   birthYear: null, // for the max heart rate estimate (max-heart.js)
   onlyTracked: false, // hide workouts detected automatically or logged with only a time
   maxHrOwn: false, // the max heart rate typed in yourself, not estimated from your age

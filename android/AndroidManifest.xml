@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="com.betterhealth.app" android:versionCode="4" android:versionName="0.4">
+    package="com.betterhealth.app" android:versionCode="5" android:versionName="0.5-rc1">
   <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34"/>
   <!-- Map tiles for run routes. Health data never leaves the phone. -->
   <uses-permission android:name="android.permission.INTERNET"/>

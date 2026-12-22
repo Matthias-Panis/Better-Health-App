@@ -94,7 +94,7 @@ header.home h1{margin:0;font-size:21px;font-weight:700;letter-spacing:-.2px}
 /* segmented control */
 .chips{display:flex;gap:2px;margin:6px 16px 0;padding:3px;border-radius:999px;background:var(--field)}
 .chips button{flex:1;min-height:36px;border:0;border-radius:999px;background:none;color:var(--mute);font-size:14px;font-weight:600}
-#lifeBars .col .l{overflow:visible;white-space:nowrap;align-self:flex-start} /* a year label starts at its January, never past the left edge */
+#lifeBars .col .l{overflow:visible;white-space:nowrap;align-self:flex-start} /* a year label starts at its bar (yearLabels), never past the left edge */
 .chips.five button{padding-left:4px;padding-right:4px;font-size:13.5px}
 .chips.small{margin-top:8px}.chips.small button{min-height:30px;font-size:13px}
 .chips button.on{background:var(--card);color:var(--tealtx);box-shadow:0 1px 3px rgba(0,0,0,.12)}
@@ -609,3 +609,9 @@ main.page.in-fade{animation:pageFade calc(.22s*var(--anim,1)) ease-out}
 .fpstag{position:fixed;top:calc(env(safe-area-inset-top,0px) + 6px);right:8px;z-index:9999;pointer-events:none;font:600 11px/1 system-ui,sans-serif;font-variant-numeric:tabular-nums;padding:5px 8px;border-radius:999px;background:rgba(0,0,0,.72);color:#9fe0a8}
 .fpstag.bad{color:#ff8a8a}
 .fpst td{font-size:12px;padding:4px 12px 4px 0;vertical-align:top;white-space:nowrap}.fpst td:last-child{white-space:normal}
+
+/* Settings > Colors: the shades of the phone's palette */
+.swn{margin:12px 2px 6px;font-size:13px;color:var(--mute)}
+.sws{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.sws button{display:flex;align-items:center;justify-content:center;height:52px;padding:0;border:0;border-radius:16px}
+.sws svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}

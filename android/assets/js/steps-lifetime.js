@@ -20,14 +20,36 @@ function lifetimeSteps(today) {
       </div>${recordsLink(`Goal streak ${goalStreak(today).best} days · and your workout bests`)}`;
 }
 
-/** Every month at once (no scrolling), labelled with the year in January. */
-function lifetimeBars(today) {
-  const months = stepsItems("months", today, true), years = new Set(months.map((x) => x.key.slice(0, 4))).size;
-  const every = Math.ceil(years / 7);
-  const items = months.map((x, i) => {
-    const y = Number(x.key.slice(0, 4)), jan = x.key.slice(5, 7) === "01" || i === 0;
-    return { ...x, sub: "", label: jan && (y % every === 0 || i === 0) ? String(y) : "" };
+/**
+ * Where to write each year under the bars: {bar index: year}, a label starting at its bar. Each year is
+ * in the middle of its own months, moved aside where two would touch. When there are too many years to
+ * fit, evenly spread ones are left out, never the last. A short first year is left out if it has no room.
+ */
+function yearLabels(years, width) {
+  const need = Math.ceil(30 / (width / years.length)), at = []; // bars a label takes, with some room
+  years.forEach((year, i) => {
+    if (!i || year !== years[i - 1]) at.push({ year, from: i });
+    at[at.length - 1].to = i;
   });
+  const every = Math.ceil(need / 12), last = at[at.length - 1].year;
+  const kept = at.filter((x) => (last - x.year) % every === 0);
+  while (!placeYears(kept, need, years.length - need)) kept.shift();
+  return Object.fromEntries(kept.map((x) => [x.start, x.year]));
+}
+
+/** Gives each label its first bar. False if one ends up outside its own year. */
+function placeYears(kept, need, end) {
+  let min = 0, max = end;
+  for (const x of kept) { x.start = Math.max(min, Math.round((x.from + x.to + 1 - need) / 2)); min = x.start + need; }
+  for (const x of [...kept].reverse()) { x.start = Math.min(max, x.start); max = x.start - need; }
+  return kept.length < 2 || (kept[0].start >= 0 && kept.slice(1, -1).every((x) => x.start + need / 2 >= x.from && x.start + need / 2 <= x.to + 1));
+}
+
+/** Every month at once (no scrolling), with the years under them. */
+function lifetimeBars(today) {
+  const months = stepsItems("months", today, true);
+  const labels = yearLabels(months.map((x) => Number(x.key.slice(0, 4))), Math.min(window.innerWidth, 640) - 90);
+  const items = months.map((x, i) => ({ ...x, sub: "", label: labels[i] ? String(labels[i]) : "" }));
   return scrollBars("lifeBars", items, { height: 130, perView: items.length, allLabels: true, width: 6, gap: 2,
     tickFmt: (v) => (v >= 1000 ? `${v / 1000}k` : String(v)) });
 }

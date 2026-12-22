@@ -45,10 +45,19 @@ function colorsCard() {
   const b = (t, label) => `<button data-theme-pick="${t}" class="${Store.settings.theme === t ? "on" : ""}">${label}</button>`;
   return `<div class="card">
     <div class="chips" style="margin:0">${b("color", "Colorful")}${b("android", "Android")}</div>
-    <div class="small mute" style="margin:8px 2px 0">Both follow your phone's colors. Colorful also gives steps, food, sleep and activity each a color of their own.</div></div>`;
+    <div class="small mute" style="margin:8px 2px 0">Both follow your phone's colors. Colorful also gives steps, food, sleep and activity each a color of their own.</div></div>${accentCard()}`;
+}
+
+/** The app's main color, from the phone's palette. Not below Android 12. */
+function accentCard() {
+  const rows = swatches(readThemeColors(), Store.settings.accent, darkQuery.matches);
+  return rows ? `<div class="card"><b>Main color</b><div class="small mute">From your phone's palette. It changes along when you change that.</div>${rows}</div>` : "";
 }
 
 function bindColorChips(el) {
+  for (const b of el.querySelectorAll("[data-accent-pick]")) {
+    b.addEventListener("click", () => { Store.settings.accent = +b.dataset.accentPick; saveSettings(); applyThemeColors(); renderColorSet(el); });
+  }
   for (const b of el.querySelectorAll("[data-theme-pick]")) {
     b.addEventListener("click", () => { Store.settings.theme = b.dataset.themePick; saveSettings(); applyThemeColors(); renderColorSet(el); });
   }
