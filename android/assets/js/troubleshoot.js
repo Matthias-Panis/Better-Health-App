@@ -12,7 +12,7 @@ const CHECK_AREAS = [
 
 function renderCheck(el) {
   el.innerHTML = pageBar("Debug", "What Health Connect gives the app, last 30 days") +
-    `<div class="card" id="checkAreas">${checkAreasHtml(Store.probe)}</div>` + checkSyncCard() + fpsCard() +
+    `<div class="card" id="checkAreas">${checkAreasHtml(Store.probe)}</div>` + `<div id="stepSources">${stepSourcesCard(Store.probe)}</div>` + checkSyncCard() + fpsCard() +
     `<div class="card"><details class="rawcheck"><summary>Details for a bug report</summary>
       <div id="probeCard"><div class="empty">Reading…</div></div>${permissionsCard()}${syncCard()}${appCard()}</details></div>` +
     `<div class="card"><div class="row"><button class="sec" id="hideDebug">Hide Debug</button></div>
@@ -59,6 +59,8 @@ function onProbeResult(res) {
   console.log("probe " + JSON.stringify(res));
   const areas = $("#checkAreas");
   if (areas) areas.innerHTML = checkAreasHtml(res);
+  const sources = $("#stepSources");
+  if (sources) sources.innerHTML = stepSourcesCard(res);
   const card = $("#probeCard");
   if (!card) return;
   if (res.note) { card.innerHTML = `<div class="empty">${esc(res.note)}</div>`; return; }

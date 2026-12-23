@@ -161,16 +161,17 @@ function vo2Banner() {
 
 registerPage("pHome", renderHome);
 
-/** Resting heart rate of the latest day with readings, and that day's range. */
+/** The latest resting heart rate (with its day when that is not the day shown), and the range of the latest day with readings. */
 function heartTile(today) {
   const days = heartDays();
   if (!days.length) return heartTileEmpty();
-  const date = days[days.length - 1], d = Store.data.heart[date], rest = restingOf(d);
+  const date = days[days.length - 1], d = Store.data.heart[date], r = latestResting(today);
+  const own = r && r.date === date ? r.bpm : 0;
   const when = date === today ? "Today" : fmtDay(date);
   return `<button class="tile" data-open="pHeart"><div class="tk"><i>${icon("heart")}</i>Heart rate</div>
-    <div class="mid num teal" style="margin:8px 0 2px">${rest || "–"}<span class="u s">resting</span></div>
+    <div class="mid num teal" style="margin:8px 0 2px">${r ? r.bpm : "–"}<span class="u s">resting${r && !own ? `, ${r.date === addDays(today, -1) ? "yesterday" : esc(fmtDay(r.date).split(" ")[0])}` : ""}</span></div>
     <div class="small mute num">${d.avg ? `avg ${Math.round(d.avg)} · ` : ""}${d.min ? `${d.min}–${d.max}` : ""} bpm${date === today ? "" : ` · ${esc(when)}`}</div>
-    ${heartBar(d, rest)}</button>`;
+    ${heartBar(d, own)}</button>`;
 }
 
 /** The day's range as a bar on a 40–180 bpm scale, with a dot at the resting heart rate (like Sleep's stage bar). */

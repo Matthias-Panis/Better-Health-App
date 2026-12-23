@@ -116,9 +116,14 @@ header.home h1{margin:0;font-size:21px;font-weight:700;letter-spacing:-.2px}
 .col .l.now,.col .v.now{font-weight:700;color:var(--ink)}
 .goal{position:absolute;left:0;right:0;border-top:1.5px dashed var(--tealtx);opacity:.6;pointer-events:none}
 .goal span{position:absolute;right:0;top:-17px;font-size:11px;font-weight:600;color:var(--tealtx);background:var(--bg);padding-left:4px}
-.hours{display:flex;align-items:flex-end;gap:3px;height:64px;margin-top:12px}
-.hours i{flex:1;border-radius:2px;background:color-mix(in srgb,var(--tealtx) 40%,transparent)}
+.hourbox{margin:18px 32px 0 0} /* room on the right for the numbers of the lines */
+.hours{position:relative;display:flex;align-items:flex-end;gap:3px}
+.hours b{position:absolute;left:0;right:0;border-top:1px solid var(--line)}
+.hours b span{position:absolute;left:100%;top:-8px;width:32px;text-align:right;font-size:11.5px;line-height:15px;font-weight:500;color:var(--mute)}
+.hours i{position:relative;flex:1;border-radius:2px;background:color-mix(in srgb,var(--tealtx) 40%,transparent)}
 .hours i.top{background:var(--tealtx)}
+.hours{cursor:pointer}.hours i.on{background:var(--ink)}
+[data-hournote] b{color:var(--ink)}
 .axis{display:flex;justify-content:space-between;margin-top:4px;font-size:11px;color:var(--mute)}
 .mini{display:flex;align-items:flex-end;gap:5px;height:62px}
 .mini div{display:flex;flex-direction:column;align-items:center;gap:3px}
@@ -467,6 +472,11 @@ table.sum{margin-top:10px;font-size:13.5px}table.sum td:first-child{color:var(--
 .sw input::before{content:"";position:absolute;top:50%;left:6px;width:16px;height:16px;border-radius:50%;background:var(--mute);transform:translateY(-50%);transition:left calc(.18s*var(--anim,1)) cubic-bezier(.2,.8,.2,1),width calc(.15s*var(--anim,1)),height calc(.15s*var(--anim,1)),background calc(.15s*var(--anim,1))}
 .sw input:checked{background:var(--teal);border-color:var(--teal)}
 .sw input:checked::before{left:22px;width:24px;height:24px;background:var(--onteal)}
+/* one of several: name and a line under it, the radio on the right (Steps from) */
+.srcrow{display:flex;align-items:center;gap:14px;min-height:48px;padding:8px 0;font-size:15px;cursor:pointer}
+.srcrow+.srcrow{border-top:1px solid var(--line)}
+.srcrow span{flex:1}.srcrow small{display:block;margin-top:2px;font-size:12.5px;line-height:1.4;color:var(--mute)}
+.srcrow input{flex:none;width:20px;height:20px;margin:0;accent-color:var(--teal)}
 /* the hours asleep in a day's heart rate (heart-day.js) */
 .hcol.asleep i{background:var(--c-sleep,#8e7cf0);opacity:.7}
 .glegend .sleepsw{background:var(--c-sleep,#8e7cf0);opacity:.7}

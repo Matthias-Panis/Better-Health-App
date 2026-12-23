@@ -31,8 +31,17 @@ function windowStats(items, today) {
     span: span.map((date) => ({ date, value: stepsOn(date) })) }; // with the days still to come, for the goal strip
 }
 
-/** Above the chart: the dates in view (tap to pick a date) and the average. */
-function stepsHead(w, range) {
+/**
+ * Above the chart: the dates in view (tap to pick a date), and in days the steps of the selected day with the
+ * average of the days in view under it; in years the average is the big number.
+ */
+function stepsHead(w, range, day) {
+  if (range === "days") {
+    return `<button class="daterange" data-pick aria-label="Pick a date">${esc(rangeTitle(range, w.first, w.last))}${icon("next")}</button>
+    <div><span class="avgtag">${esc(day === todayStr() ? "Today" : fmtDay(day))}</span></div>
+    <div class="sumbig"><span class="num">${fmtInt(stepsOn(day))}</span> steps</div>
+    <div class="small mute headavg">Average ${fmtInt(w.average)} a day</div>`;
+  }
   return `<button class="daterange" data-pick aria-label="Pick a date">${esc(rangeTitle(range, w.first, w.last))}${icon("next")}</button>
     <div><span class="avgtag">Average</span></div>
     <div class="sumbig"><span class="num">${fmtInt(w.average)}</span> steps a day</div>`;

@@ -397,18 +397,26 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
-        public void hcSync(final double sinceMs, final double heartSinceMs) {
+        public void hcSync(final double sinceMs, final double heartSinceMs, final double stepsSinceMs, final String stepSource) {
             if (health == null) return;
             runOnUiThread(new Runnable() {
-                @Override public void run() { health.sync((long) sinceMs, (long) heartSinceMs); }
+                @Override public void run() { health.sync((long) sinceMs, (long) heartSinceMs, (long) stepsSinceMs, stepSource); }
             });
         }
 
         @JavascriptInterface
-        public void hcStepsHistory(final double untilMs) {
+        public void hcStepsHistory(final double untilMs, final String stepSource) {
             if (health == null) return;
             runOnUiThread(new Runnable() {
-                @Override public void run() { health.stepsHistory((long) untilMs); }
+                @Override public void run() { health.stepsHistory((long) untilMs, stepSource); }
+            });
+        }
+
+        @JavascriptInterface
+        public void hcStepSources() {
+            if (health == null) return;
+            runOnUiThread(new Runnable() {
+                @Override public void run() { health.stepSources(); }
             });
         }
 

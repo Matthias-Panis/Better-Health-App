@@ -47,6 +47,15 @@ function firstHeartDay(today) {
   return d && d > addDays(today, -400) ? d : addDays(today, -400);
 }
 
+/** The latest resting heart rate of the last 7 days, {date, bpm}, or null: a day has none until you sat still for a while. */
+function latestResting(today) {
+  for (let i = 0; i < 7; i++) {
+    const date = addDays(today, -i), bpm = restingOf(heartOn(date));
+    if (bpm > 0) return { date, bpm };
+  }
+  return null;
+}
+
 function heartOn(date) { return Store.data.heart[date] || { date }; }
 
 /** Average / Resting, beside the big number they switch; outside the part redrawn while scrolling, so they stay put. */

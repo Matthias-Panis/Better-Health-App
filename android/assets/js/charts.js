@@ -30,15 +30,43 @@ function miniWeek(days, goal, today) {
   }).join("")}</div>`;
 }
 
-/** 24 bars for steps per hour of one day. */
+const HOURS_H = 72; // px, the height of the busiest hour's bar
+
+/** One to three round values up to max, for the lines behind the hour bars: 1k and 2k for a busiest hour of 2,400. */
+function hourTicks(max) {
+  const mag = Math.pow(10, Math.floor(Math.log10(max)) - 1);
+  const step = [2, 5, 10, 20, 50].map((f) => f * mag).find((s) => s >= 1 && max / s <= 3) || max;
+  const out = [];
+  for (let v = step; v <= max; v += step) out.push(v);
+  return out;
+}
+
+/** 24 bars for steps per hour of one day, with lines at round numbers of steps to read them by. */
 function hourBars(hourly) {
   const byHour = new Array(24).fill(0);
   for (const h of hourly) byHour[new Date(h.t).getHours()] += h.value;
   const max = Math.max(1, ...byHour);
   const top = byHour.indexOf(Math.max(...byHour));
-  return `<div class="hours" aria-label="Steps per hour">${byHour.map((v, i) =>
-    `<i class="${i === top && v > 0 ? "top" : ""}" style="height:${Math.max(2, Math.round((v / max) * 64))}px"></i>`).join("")}</div>
-    <div class="axis"><span>0 h</span><span>6 h</span><span>12 h</span><span>18 h</span><span>24 h</span></div>`;
+  const lines = hourTicks(max).map((v) => `<b style="bottom:${Math.round((v / max) * HOURS_H)}px"><span class="num">${v >= 1000 ? v / 1000 + "k" : v}</span></b>`).join("");
+  return `<div class="hourbox"><div class="hours" style="height:${HOURS_H}px" role="img" aria-label="Steps per hour">${lines}${byHour.map((v, i) =>
+    `<i class="${i === top && v > 0 ? "top" : ""}" data-v="${Math.round(v)}" style="height:${Math.max(2, Math.round((v / max) * HOURS_H))}px"></i>`).join("")}</div>
+    <div class="axis"><span>0 h</span><span>6 h</span><span>12 h</span><span>18 h</span><span>24 h</span></div></div>`;
+}
+
+/**
+ * Tapping an hour in the hour bars inside `box` shows its steps in the card's corner ([data-hournote]), instead of
+ * the busiest hour; the same hour again puts that back. Anywhere above a bar counts, since most are low.
+ */
+function bindHourTap(box) {
+  box.addEventListener("click", (e) => {
+    const chart = e.target.closest(".hours"), note = $("[data-hournote]", box);
+    if (!chart || !note) return;
+    const bars = [...chart.querySelectorAll("i")], r = chart.getBoundingClientRect();
+    const i = Math.max(0, Math.min(23, Math.floor(((e.clientX - r.left) / r.width) * 24)));
+    const off = bars[i].classList.contains("on");
+    for (const b of bars) b.classList.toggle("on", b === bars[i] && !off);
+    note.innerHTML = off ? esc(note.dataset.hournote) : `${i}–${i + 1} h: <b>${fmtInt(Number(bars[i].dataset.v))} steps</b>`;
+  });
 }
 
 /** The busiest hour of the day as "12–13 h", or null. */

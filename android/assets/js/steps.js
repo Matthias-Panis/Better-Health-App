@@ -39,7 +39,7 @@ function stepsBars(items) {
     `<div class="glegend"><i class="gl"></i>Goal ${fmtK(goal)}<i class="dot"></i>Average</div>`;
 }
 
-/** The tapped day: its steps against the goal and, for the last 35 days, steps per hour. */
+/** The selected day against the goal and, for the last 35 days, steps per hour. Its steps are the big number on top. */
 function dayCard(date, today) {
   if (!date) return "";
   const goal = Store.settings.stepGoal;
@@ -48,8 +48,7 @@ function dayCard(date, today) {
   const busy = hours.length ? busiestHour(hours) : null;
   const left = goal - v;
   const sub = date > today ? "Still to come" : v >= goal ? `Goal reached, ${fmtInt(v - goal)} over` : `${fmtInt(left)} under your goal`;
-  return `<div class="card daycard"><div class="head"><h2>${esc(date === today ? "Today" : fmtDayLong(date))}</h2>${busy ? `<span class="small mute">Busiest: ${busy}</span>` : ""}</div>
-    <div style="display:flex;align-items:baseline;gap:6px;margin-top:4px"><span class="big num teal">${fmtInt(v)}</span><span class="mute">steps</span></div>
+  return `<div class="card daycard"><div class="head"><h2>${esc(date === today ? "Today" : fmtDayLong(date))}</h2>${busy ? `<span class="small mute" data-hournote="Busiest: ${busy}">Busiest: ${busy}</span>` : ""}</div>
     <div class="small mute">${sub}</div>${hours.length ? hourBars(hours) + hourNote(hours, v) : ""}</div>`;
 }
 
@@ -97,6 +96,7 @@ function bindStepsControls(el, items, today) {
   });
   onPinch(box, (steps) => zoomSteps(el, newest, steps, today));
   $("#stepsHead", el).addEventListener("click", (e) => { if (e.target.closest("[data-pick]")) openPicker($("#stepsPick", el)); });
+  bindHourTap($("#stepsDay", el));
   $("#stepsPick", el).addEventListener("change", (e) => jumpSteps(el, box, e.target.value));
 }
 
@@ -114,7 +114,8 @@ function zoomSteps(el, newest, steps, today) {
 /** The bars in view changed: redo the summary and move the average line. */
 function showStepsWindow(el, box, visible, today) {
   const w = windowStats(visible, today);
-  setStepsHead($("#stepsHead", el), stepsHead(w, StepsView.range));
+  box._window = w;
+  setStepsHead($("#stepsHead", el), stepsHead(w, StepsView.range, StepsView.day));
   setAvgLine(box, w.average);
   const sum = () => { $("#stepsSum", el).innerHTML = stepsDetails(w, StepsView.range); };
   clearTimeout(box._sumT);
@@ -122,24 +123,32 @@ function showStepsWindow(el, box, visible, today) {
   else box._sumT = setTimeout(sum, 150); // while scrolling the tiles are off screen: once it slows down is soon enough
 }
 
-/** The header above the bars: drawn once, then while scrolling only its dates and number change (cheaper). */
+/** The header above the bars: drawn once, then while scrolling only its texts change (cheaper). */
 function setStepsHead(head, html) {
   if (!head.firstElementChild) { head.innerHTML = html; return; }
   const tmp = document.createElement("div");
   tmp.innerHTML = html;
-  for (const sel of [".daterange", ".sumbig .num"]) {
+  for (const sel of [".daterange", ".avgtag", ".sumbig .num", ".headavg"]) {
     const now = head.querySelector(sel), next = tmp.querySelector(sel);
+    if (!now && !next) continue; // only days have the average line
     if (!now || !next) { head.innerHTML = html; return; }
     if (now.innerHTML !== next.innerHTML) now.innerHTML = next.innerHTML;
   }
 }
 
-/** Days: once scrolling has come to rest, the rightmost day in view is the one shown below. */
+/** Days: another day is selected: its steps on top, and its hours below. */
+function showStepsDay(el, date) {
+  const w = $("#stepsBars", el)._window;
+  if (w) setStepsHead($("#stepsHead", el), stepsHead(w, "days", date));
+  $("#stepsDay", el).innerHTML = dayCard(date, todayStr());
+}
+
+/** Days: once scrolling has come to rest, the rightmost day in view is the one selected. */
 function selectRightmost(el, box, key) {
   if (key === StepsView.day) return;
   StepsView.day = key;
   selectBar(box, key);
-  $("#stepsDay", el).innerHTML = dayCard(key, todayStr());
+  showStepsDay(el, key);
 }
 
 /** In days, a tapped day shows its hours; a week or month (also in Years) opens its days. */
@@ -147,7 +156,7 @@ function tapStepsBar(el, items, key) {
   const today = todayStr();
   if (StepsView.range === "days") {
     StepsView.day = key;
-    $("#stepsDay", el).innerHTML = dayCard(key, today);
+    showStepsDay(el, key);
     return;
   }
   const dates = items.find((x) => x.key === key).dates;
@@ -163,7 +172,7 @@ function jumpSteps(el, box, date) {
   StepsView.day = date;
   const key = rangeKey(StepsView.range, date);
   selectBar(box, key);
-  if (StepsView.range === "days") $("#stepsDay", el).innerHTML = dayCard(date, todayStr());
+  if (StepsView.range === "days") showStepsDay(el, date);
   scrollBarsTo(box, stepsScrollKey(StepsView.range, date), true);
 }
 

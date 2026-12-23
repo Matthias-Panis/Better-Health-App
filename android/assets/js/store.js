@@ -10,6 +10,7 @@ const DEFAULT_SETTINGS = {
   onlyTracked: false, // hide workouts detected automatically or logged with only a time
   maxHrOwn: false, // the max heart rate typed in yourself, not estimated from your age
   showFps: false, // frame rate in the corner (Debug, fps.js)
+  stepSource: "auto", // where steps come from: auto, all, or an app's package (steps-from.js)
   debug: false, // the Debug page in Settings: hidden until the version is tapped 7 times (debug-unlock.js)
   weather: null, // weather for workouts: null = not asked yet, true = allowed, false = no
 };
@@ -45,7 +46,11 @@ function saveSettings() { bumpPageRev(); Bridge.saveText("settings", JSON.string
 function mergeSync(res) {
   const d = Store.data;
   const sinceDate = localDate(res.since);
-  if (res.steps) mergeDaily(d.steps, res.steps, sinceDate, (x) => x.value);
+  if (res.steps) {
+    const from = res.stepsSince ?? res.since;
+    mergeDaily(d.steps, res.steps, localDate(from), (x) => x.value);
+    if ((d.stepsV !== STEPS_V || d.stepsFrom !== res.stepSource) && from <= Date.now() - 399 * DAY_MS) { d.stepsV = STEPS_V; d.stepsFrom = res.stepSource; d.stepsHistory = false; } // the years before too (main.js)
+  }
   if (res.nutrition) mergeDaily(d.nutrition, res.nutrition, sinceDate, (x) => x);
   if (res.sleep) mergeSessions(d.sleep, res.sleep, res.since);
   if (res.exercise) {
@@ -88,15 +93,22 @@ const EXERCISE_V = 2;
 /** 3: day heart rate and resting without the time asleep, resting asleep apart. Older data is read again once, in full. */
 const HEART_V = 3;
 
-/** Ask for everything since the last sync (two days of overlap), or 400 days the first time; heart rate the same, on its own. */
+/** 3: one source's own count per day when it has one (StepDays.java). Older days are read again once, in full. */
+const STEPS_V = 3;
+
+/** Every step day was read the current way and from the chosen source, or steps may not be read at all. */
+function stepsCurrent() { return (Store.data.stepsV === STEPS_V && Store.data.stepsFrom === Store.settings.stepSource) || (Store.perms && Store.perms.steps === false); }
+
+/** Ask for everything since the last sync (two days of overlap), or 400 days the first time; heart rate and steps the same, each on its own. */
 function syncNow(full) {
   if (Store.syncing || !isConnected(Store.perms)) return;
   const last = Store.data.lastSync, all = Date.now() - 400 * DAY_MS;
   const since = !full && last && Store.data.exerciseV === EXERCISE_V ? last - 2 * DAY_MS : all;
   const heartSince = !full && last && Store.data.heartSynced && Store.data.heartV === HEART_V ? last - 2 * DAY_MS : all;
+  const stepsSince = !full && last && stepsCurrent() ? last - 2 * DAY_MS : all;
   Store.syncing = true;
   renderSyncState();
-  Bridge.sync(since, heartSince);
+  Bridge.sync(since, heartSince, stepsSince);
 }
 
 // ------------------------------------------------------------------ reading the data

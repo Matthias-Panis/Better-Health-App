@@ -12,6 +12,7 @@ import android.health.connect.ReadRecordsRequestUsingFilters;
 import android.health.connect.ReadRecordsResponse;
 import android.health.connect.TimeInstantRangeFilter;
 import android.health.connect.datatypes.AggregationType;
+import android.health.connect.datatypes.DataOrigin;
 import android.health.connect.datatypes.DistanceRecord;
 import android.health.connect.datatypes.ElevationGainedRecord;
 import android.health.connect.datatypes.ExerciseSessionRecord;
@@ -67,8 +68,8 @@ final class HealthSync {
 
     private final Activity act;
     private final Js js;
-    private final HealthConnectManager hcm;
-    private final Executor exec;
+    final HealthConnectManager hcm;
+    final Executor exec;
 
     HealthSync(Activity act, Js js) {
         this.act = act;
@@ -118,19 +119,24 @@ final class HealthSync {
 
     /**
      * Everything changed since `sinceMs` (days are whole local days), delivered to window.onHealthData.
-     * Heart rate has its own start, `heartSinceMs`, so catching up its history never slows the rest.
+     * Heart rate and steps have their own start, `heartSinceMs` and `stepsSinceMs`, so reading one of them
+     * again in full never has to wait for all the rest.
+     * `stepSource`: where steps come from (StepDays); sent back, since it may be changed while this runs.
      */
-    void sync(final long sinceMs, final long heartSinceMs) {
+    void sync(final long sinceMs, final long heartSinceMs, final long stepsSinceMs, final String stepSource) {
         if (!available()) return;
         final JSONObject out = new JSONObject();
         final JSONArray errors = new JSONArray();
         final ZoneId zone = ZoneId.systemDefault();
         final LocalDate fromDay = Instant.ofEpochMilli(sinceMs).atZone(zone).toLocalDate();
         final Instant from = fromDay.atStartOfDay(zone).toInstant();
+        final LocalDate stepsFrom = Instant.ofEpochMilli(stepsSinceMs).atZone(zone).toLocalDate();
         final Instant heartFrom = Instant.ofEpochMilli(heartSinceMs).atZone(zone).toLocalDate().atStartOfDay(zone).toInstant();
         try {
             out.put("since", from.toEpochMilli());
             out.put("heartSince", heartFrom.toEpochMilli());
+            out.put("stepsSince", stepsFrom.atStartOfDay(zone).toInstant().toEpochMilli());
+            out.put("stepSource", stepSource);
             out.put("errors", errors);
         } catch (Exception ignored) { }
 
@@ -150,8 +156,8 @@ final class HealthSync {
             }
         };
 
-        steps.add(() -> dailySteps(fromDay, zone, collect(out, "steps", errors, advance)));
-        steps.add(() -> hourlySteps(zone, collect(out, "hourly", errors, advance)));
+        steps.add(() -> dailySteps(stepsFrom, zone, stepSource, collect(out, "steps", errors, advance)));
+        steps.add(() -> hourlySteps(zone, stepSource, collect(out, "hourly", errors, advance)));
         steps.add(() -> nutrition(fromDay, zone, collect(out, "nutrition", errors, advance)));
         steps.add(() -> sleep(from, collect(out, "sleep", errors, advance)));
         steps.add(() -> exercise(from, collect(out, "exercise", errors, advance)));
@@ -176,69 +182,49 @@ final class HealthSync {
 
     // ---------------------------------------------------------------- steps
 
-    /** Steps per local day. The aggregate removes double counting between phone and watch. */
-    private void dailySteps(LocalDate fromDay, ZoneId zone, final Done<JSONArray> done) {
-        LocalTimeRangeFilter range = new LocalTimeRangeFilter.Builder()
-                .setStartTime(fromDay.atStartOfDay())
-                .setEndTime(LocalDate.now(zone).plusDays(1).atStartOfDay())
-                .build();
-        AggregateRecordsRequest<Long> req = new AggregateRecordsRequest.Builder<Long>(range)
-                .addAggregationType(StepsRecord.STEPS_COUNT_TOTAL).build();
-        hcm.aggregateGroupByPeriod(req, Period.ofDays(1), exec,
-                new OutcomeReceiver<List<AggregateRecordsGroupedByPeriodResponse<Long>>, HealthConnectException>() {
-                    @Override public void onResult(List<AggregateRecordsGroupedByPeriodResponse<Long>> res) {
-                        JSONArray a = new JSONArray();
-                        try {
-                            for (AggregateRecordsGroupedByPeriodResponse<Long> r : res) {
-                                Long v = r.get(StepsRecord.STEPS_COUNT_TOTAL);
-                                if (v == null) continue;
-                                a.put(new JSONObject().put("date", r.getStartTime().toLocalDate().toString()).put("value", v));
-                            }
-                        } catch (Exception e) { done.fail(e.toString()); return; }
-                        done.ok(a);
-                    }
+    /** Steps per local day: [{date, value}] (StepDays). */
+    private void dailySteps(LocalDate fromDay, ZoneId zone, String source, final Done<JSONArray> done) {
+        new StepDays(this, source).read(fromDay, LocalDate.now(zone).plusDays(1), zone, new Done<Map<LocalDate, Long>>() {
+            @Override public void ok(Map<LocalDate, Long> days) {
+                JSONArray a = new JSONArray();
+                try { StepDays.addTo(a, days); } catch (Exception e) { done.fail(e.toString()); return; }
+                done.ok(a);
+            }
 
-                    @Override public void onError(HealthConnectException e) { done.fail(e.getMessage()); }
-                });
+            @Override public void fail(String msg) { done.fail(msg); }
+        });
     }
 
     /**
      * All steps before `untilMs`, per local day, one year at a time (from 2008 on), for Lifetime and
-     * Years. Read once; the answer goes to window.onStepsHistory as [{date, value}].
+     * Years. Read once per source; the answer goes to window.onStepsHistory as [{date, value}] and the source,
+     * or null instead of the days when a year could not be read (in the background nothing may be read).
      */
-    void stepsHistory(final long untilMs) {
+    void stepsHistory(final long untilMs, final String source) {
         if (!available()) return;
         final ZoneId zone = ZoneId.systemDefault();
         final LocalDate until = Instant.ofEpochMilli(untilMs).atZone(zone).toLocalDate();
         final JSONArray all = new JSONArray();
-        historyYear(LocalDate.of(2008, 1, 1), until, zone, all);
+        historyYear(LocalDate.of(2008, 1, 1), until, zone, source, all);
     }
 
-    private void historyYear(final LocalDate from, final LocalDate until, final ZoneId zone, final JSONArray all) {
+    private void historyYear(final LocalDate from, final LocalDate until, final ZoneId zone, final String source, final JSONArray all) {
         if (!from.isBefore(until)) {
-            js.call("window.onStepsHistory && window.onStepsHistory(" + all.toString() + ")");
+            js.call("window.onStepsHistory && window.onStepsHistory(" + all.toString() + "," + JSONObject.quote(source) + ")");
             return;
         }
         final LocalDate to = from.plusYears(1).isBefore(until) ? from.plusYears(1) : until;
-        LocalTimeRangeFilter range = new LocalTimeRangeFilter.Builder().setStartTime(from.atStartOfDay()).setEndTime(to.atStartOfDay()).build();
-        AggregateRecordsRequest<Long> req = new AggregateRecordsRequest.Builder<Long>(range).addAggregationType(StepsRecord.STEPS_COUNT_TOTAL).build();
-        hcm.aggregateGroupByPeriod(req, Period.ofDays(1), exec,
-                new OutcomeReceiver<List<AggregateRecordsGroupedByPeriodResponse<Long>>, HealthConnectException>() {
-                    @Override public void onResult(List<AggregateRecordsGroupedByPeriodResponse<Long>> res) {
-                        try {
-                            for (AggregateRecordsGroupedByPeriodResponse<Long> r : res) {
-                                Long v = r.get(StepsRecord.STEPS_COUNT_TOTAL);
-                                if (v != null && v > 0) all.put(new JSONObject().put("date", r.getStartTime().toLocalDate().toString()).put("value", v));
-                            }
-                        } catch (Exception ignored) { }
-                        historyYear(to, until, zone, all);
-                    }
+        new StepDays(this, source).read(from, to, zone, new Done<Map<LocalDate, Long>>() {
+            @Override public void ok(Map<LocalDate, Long> days) {
+                try { StepDays.addTo(all, days); } catch (Exception ignored) { }
+                historyYear(to, until, zone, source, all);
+            }
 
-                    @Override public void onError(HealthConnectException e) {
-                        android.util.Log.w("BetterHealth", "steps history " + from + ": " + e.getMessage());
-                        historyYear(to, until, zone, all);
-                    }
-                });
+            @Override public void fail(String msg) {
+                android.util.Log.w("BetterHealth", "steps history " + from + ": " + msg);
+                js.call("window.onStepsHistory && window.onStepsHistory(null," + JSONObject.quote(source) + ")");
+            }
+        });
     }
 
     /**
@@ -246,9 +232,10 @@ final class HealthSync {
      * Health Connect's own per-hour totals cannot be used: Samsung Health writes one record per
      * day, which Health Connect then spreads evenly over the hours. So this reads the raw records,
      * keeps only short ones (up to 2 hours, such as the phone's own step counter writes), and per
-     * day uses the app with the most steps in short records, so two apps are never added up.
+     * day uses one app, so two are never added up: the chosen source when it has short records, else the
+     * app with the most steps in them.
      */
-    private void hourlySteps(final ZoneId zone, final Done<JSONArray> done) {
+    private void hourlySteps(final ZoneId zone, final String source, final Done<JSONArray> done) {
         Instant from = LocalDate.now(zone).minusDays(34).atStartOfDay(zone).toInstant();
         readAll(StepsRecord.class, from, Instant.now(), new Done<List<StepsRecord>>() {
             @Override public void ok(List<StepsRecord> list) {
@@ -262,7 +249,7 @@ final class HealthSync {
                     if (hours == null) byOrigin.put(origin, hours = new HashMap<>());
                     spreadOverHours(s0, s1, r.getCount(), zone, hours);
                 }
-                done.ok(bestOriginPerDay(byOrigin, zone));
+                done.ok(bestOriginPerDay(byOrigin, zone, source));
             }
 
             @Override public void fail(String msg) { done.fail(msg); }
@@ -282,8 +269,8 @@ final class HealthSync {
         }
     }
 
-    /** Per local day, the hours of the app with the most steps that day. */
-    private static JSONArray bestOriginPerDay(Map<String, Map<Long, Double>> byOrigin, ZoneId zone) {
+    /** Per local day, the hours of the app `first` when it has any, else of the app with the most steps that day. */
+    private static JSONArray bestOriginPerDay(Map<String, Map<Long, Double>> byOrigin, ZoneId zone, String first) {
         Map<LocalDate, String> best = new HashMap<>();
         Map<LocalDate, Double> bestTotal = new HashMap<>();
         for (Map.Entry<String, Map<Long, Double>> o : byOrigin.entrySet()) {
@@ -295,7 +282,7 @@ final class HealthSync {
             }
             for (Map.Entry<LocalDate, Double> d : totals.entrySet()) {
                 Double cur = bestTotal.get(d.getKey());
-                if (cur == null || d.getValue() > cur) { bestTotal.put(d.getKey(), d.getValue()); best.put(d.getKey(), o.getKey()); }
+                if (cur == null || o.getKey().equals(first) || (!first.equals(best.get(d.getKey())) && d.getValue() > cur)) { bestTotal.put(d.getKey(), d.getValue()); best.put(d.getKey(), o.getKey()); }
             }
         }
         java.util.TreeMap<Long, Double> out = new java.util.TreeMap<>();
@@ -608,6 +595,61 @@ final class HealthSync {
         next[0].run();
     }
 
+    /** The apps that wrote steps in the last 30 days, with their name and yesterday's steps: {app: {name?, yesterday}}. */
+    void stepSources() {
+        if (!available()) return;
+        final ZoneId zone = ZoneId.systemDefault();
+        final LocalDate yesterday = LocalDate.now(zone).minusDays(1);
+        readAll(StepsRecord.class, yesterday.minusDays(29).atStartOfDay(zone).toInstant(), Instant.now(), new Done<List<StepsRecord>>() {
+            @Override public void ok(List<StepsRecord> list) {
+                JSONObject out = new JSONObject();
+                try {
+                    for (StepsRecord r : list) {
+                        String pkg = r.getMetadata().getDataOrigin().getPackageName();
+                        JSONObject a = out.optJSONObject(pkg);
+                        if (a == null) out.put(pkg, a = new JSONObject().put("name", appName(pkg)).put("yesterday", 0));
+                        if (r.getStartTime().atZone(zone).toLocalDate().equals(yesterday)) a.put("yesterday", a.getLong("yesterday") + r.getCount());
+                    }
+                } catch (Exception e) { return; }
+                js.call("window.onStepSources && window.onStepSources(" + out.toString() + ")");
+            }
+
+            @Override public void fail(String msg) { android.util.Log.w("BetterHealth", "step sources: " + msg); }
+        });
+    }
+
+    /** An installed app's name, or null. */
+    private String appName(String pkg) {
+        try {
+            PackageManager pm = act.getPackageManager();
+            return pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString();
+        } catch (PackageManager.NameNotFoundException e) { return null; }
+    }
+
+    /**
+     * What each app wrote as steps on the last 8 days, before Health Connect combines them:
+     * {date: {app: {steps, n (records), from, to (ms, what they cover)}}}. A record counts for the day it starts on.
+     */
+    private static JSONObject stepsBySource(List<? extends Record> list) throws org.json.JSONException {
+        ZoneId zone = ZoneId.systemDefault();
+        LocalDate first = LocalDate.now(zone).minusDays(7);
+        JSONObject days = new JSONObject();
+        for (Record rec : list) {
+            StepsRecord r = (StepsRecord) rec;
+            LocalDate day = r.getStartTime().atZone(zone).toLocalDate();
+            if (day.isBefore(first)) continue;
+            JSONObject apps = days.optJSONObject(day.toString());
+            if (apps == null) days.put(day.toString(), apps = new JSONObject());
+            String pkg = r.getMetadata().getDataOrigin().getPackageName();
+            JSONObject a = apps.optJSONObject(pkg);
+            if (a == null) apps.put(pkg, a = new JSONObject());
+            long from = r.getStartTime().toEpochMilli(), to = r.getEndTime().toEpochMilli();
+            a.put("steps", a.optLong("steps") + r.getCount()).put("n", a.optInt("n") + 1);
+            a.put("from", Math.min(a.optLong("from", from), from)).put("to", Math.max(a.optLong("to", to), to));
+        }
+        return days;
+    }
+
     private <T extends Record> void probeType(final Class<T> c, Instant from, Instant to, final JSONObject out, final Runnable next) {
         readAll(c, from, to, new Done<List<T>>() {
             @Override public void ok(List<T> list) {
@@ -633,6 +675,7 @@ final class HealthSync {
                     if (samples > 0) o.put("samples", samples);
                     if (c == ExerciseSessionRecord.class) o.put("withRoute", withRoute);
                     if (spanMs > 0 && !list.isEmpty()) o.put("avgSpanS", spanMs / 1000 / list.size());
+                    if (c == StepsRecord.class) o.put("days", stepsBySource(list));
                     out.put(c.getSimpleName(), o);
                 } catch (Exception e) {
                     try { out.put(c.getSimpleName(), new JSONObject().put("error", e.toString())); } catch (Exception ignored) { }
@@ -651,20 +694,26 @@ final class HealthSync {
 
     /** All records of a type in [from, to), page by page (at most 50,000). */
     <T extends Record> void readAll(final Class<T> c, final Instant from, final Instant to, final Done<List<T>> done) {
-        readPage(c, from, to, -1, new ArrayList<T>(), done);
+        readPage(c, null, from, to, -1, new ArrayList<T>(), done);
     }
 
-    private <T extends Record> void readPage(final Class<T> c, final Instant from, final Instant to, long token,
+    /** The same, only what one app wrote. */
+    <T extends Record> void readAllOf(final String pkg, final Class<T> c, final Instant from, final Instant to, final Done<List<T>> done) {
+        readPage(c, pkg, from, to, -1, new ArrayList<T>(), done);
+    }
+
+    private <T extends Record> void readPage(final Class<T> c, final String pkg, final Instant from, final Instant to, long token,
                                              final List<T> acc, final Done<List<T>> done) {
         TimeInstantRangeFilter range = new TimeInstantRangeFilter.Builder().setStartTime(from).setEndTime(to).build();
         ReadRecordsRequestUsingFilters.Builder<T> b = new ReadRecordsRequestUsingFilters.Builder<T>(c)
                 .setTimeRangeFilter(range).setPageSize(5000);
+        if (pkg != null) b.addDataOrigins(new DataOrigin.Builder().setPackageName(pkg).build());
         if (token != -1) b.setPageToken(token);
         hcm.readRecords(b.build(), exec, new OutcomeReceiver<ReadRecordsResponse<T>, HealthConnectException>() {
             @Override public void onResult(ReadRecordsResponse<T> res) {
                 acc.addAll(res.getRecords());
                 long next = res.getNextPageToken();
-                if (next != -1 && acc.size() < 50000) readPage(c, from, to, next, acc, done);
+                if (next != -1 && acc.size() < 50000) readPage(c, pkg, from, to, next, acc, done);
                 else done.ok(acc);
             }
 

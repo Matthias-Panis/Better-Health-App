@@ -20,7 +20,11 @@
   <!-- Without this, Health Connect only returns data from 30 days before access was first granted. -->
   <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_HISTORY"/>
   <!-- The Weight Trend app: its trend for the Home tile, and opening it from there. -->
-  <queries><package android:name="com.weightlogger.app"/></queries>
+  <queries>
+    <package android:name="com.weightlogger.app"/>
+    <!-- Apps that use Health Connect: only to show their names where you pick the source of your steps. -->
+    <intent><action android:name="android.intent.action.VIEW_PERMISSION_USAGE"/><category android:name="android.intent.category.HEALTH_PERMISSIONS"/></intent>
+  </queries>
   <application android:label="@string/app_name" android:icon="@drawable/ic_launcher"
       android:allowBackup="true" android:theme="@style/AppTheme" android:usesCleartextTraffic="false">
     <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask"

@@ -16,6 +16,12 @@ function openPage(id, opts) {
   showCurrent({ ...opts, entered: true }, isTab ? "fade" : "push");
 }
 
+/** A tap in the tab bar. On the page you are already looking at it only scrolls to the top: nothing is drawn again. */
+function tapTab(id) {
+  if (current() === id) window.scrollTo({ top: 0, behavior: animScale() ? "smooth" : "auto" });
+  else openPage(id);
+}
+
 function goBack() {
   if (Nav.stack.length <= 1) return false;
   Nav.stack.pop();
@@ -68,7 +74,7 @@ function initNav() {
   const tabIcons = { pHome: "home", pSteps: "steps", pSleep: "moon", pHeart: "heart", pActivities: "run", pSettings: "gear" };
   for (const t of document.querySelectorAll(".tab")) {
     t.innerHTML = icon(tabIcons[t.dataset.tab]);
-    t.addEventListener("click", () => openPage(t.dataset.tab));
+    t.addEventListener("click", () => tapTab(t.dataset.tab));
   }
   // one listener for every [data-back] and [data-open] in the pages
   document.addEventListener("click", (e) => {

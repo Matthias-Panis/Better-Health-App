@@ -20,7 +20,8 @@ window.onHealthData = function (res) {
   Store.syncing = false;
   console.log(`sync: steps ${(res.steps || []).length} days, heart ${res.heart ? res.heart.length + " days" : "none"}, errors ${JSON.stringify(res.errors || [])}`);
   mergeSync(res);
-  if (!Store.data.stepsHistory && Store.perms !== "sample") Bridge.stepsHistory(res.since);
+  if (res.stepSource !== Store.settings.stepSource) syncNow(false); // another source was picked meanwhile
+  else if (!Store.data.stepsHistory && Store.perms !== "sample") Bridge.stepsHistory(res.stepsSince ?? res.since);
   if (Store.perms === "sample") attachSampleRoute();
   renderAll();
   retryPendingGpx();
@@ -29,9 +30,11 @@ window.onHealthData = function (res) {
   if (res.errors && res.errors.length && Store.perms !== "sample") toast(Store.settings.debug ? "Some data could not be read: see Settings › Debug" : "Some data could not be read. Check the app's access in Health Connect.");
 };
 
-/** All steps from before the synced period (read once): fills in days not known yet. */
-window.onStepsHistory = function (list) {
-  for (const x of list) if (!(x.date in Store.data.steps)) Store.data.steps[x.date] = x.value;
+/** All steps from before the synced period (read once, and again when days are read in a new way: STEPS_V). */
+window.onStepsHistory = function (list, source) {
+  if (source !== Store.settings.stepSource) return; // another source was picked meanwhile
+  if (!list) { console.log("steps history: could not be read, again after the next sync"); return; }
+  for (const x of list) Store.data.steps[x.date] = x.value;
   Store.data.stepsHistory = true;
   saveData();
   console.log(`steps history: ${list.length} days, from ${list.length ? list[0].date : "-"}`);

@@ -25,6 +25,7 @@ final class HeartSync {
     private static final long BIN_MS = 5 * 60_000L;
     private static final int WINDOW_BINS = 6;  // 30 minutes
     private static final int MIN_BINS = 4;     // at least 20 of those 30 minutes measured
+    private static final int WIDE_BINS = 12;   // an hour, for a watch that measures only every 10 or 15 minutes
 
     private final HealthSync hs;
 
@@ -100,6 +101,8 @@ final class HeartSync {
 
     private static void deliver(Map<String, Day> days, HealthSync.Done<JSONArray> done) {
         JSONArray a = new JSONArray();
+        Day now = days.get(java.time.LocalDate.now().toString());
+        if (now != null) android.util.Log.i("BetterHealth", "heart today: " + now.n + " readings awake in " + now.bins.size() + " blocks of 5 min");
         try {
             for (Map.Entry<String, Day> e : days.entrySet()) a.put(e.getValue().json(e.getKey()));
         } catch (Exception ex) { done.fail(ex.toString()); return; }
@@ -135,13 +138,22 @@ final class HeartSync {
             b[1]++;
         }
 
-        /** The lowest average over 30 minutes, from the 5-minute averages; 0 without enough readings. */
-        static long lowest30(TreeMap<Long, long[]> bins) {
+        /**
+         * The calmest 30 minutes' average. A watch that measures only every 10 minutes never has enough readings in
+         * 30 minutes: then the calmest hour. 0 without enough readings.
+         */
+        static long calmest(TreeMap<Long, long[]> bins) {
+            long v = lowest(bins, WINDOW_BINS);
+            return v > 0 ? v : lowest(bins, WIDE_BINS);
+        }
+
+        /** The lowest average over `window` 5-minute averages in a row, at least MIN_BINS of them measured; else 0. */
+        private static long lowest(TreeMap<Long, long[]> bins, int window) {
             double best = Double.MAX_VALUE;
             for (long start : bins.keySet()) {
                 double s = 0;
                 int k = 0;
-                for (Map.Entry<Long, long[]> e : bins.subMap(start, start + WINDOW_BINS).entrySet()) {
+                for (Map.Entry<Long, long[]> e : bins.subMap(start, start + window).entrySet()) {
                     s += (double) e.getValue()[0] / e.getValue()[1];
                     k++;
                 }
@@ -152,8 +164,8 @@ final class HeartSync {
 
         JSONObject json(String date) throws Exception {
             JSONObject o = new JSONObject().put("date", date);
-            if (n > 0) o.put("min", min).put("max", max).put("avg", Math.round((double) sum / n)).put("low", lowest30(bins));
-            if (sN > 0) o.put("sleepMin", sMin).put("sleepAvg", Math.round((double) sSum / sN)).put("sleepLow", lowest30(sleepBins));
+            if (n > 0) o.put("min", min).put("max", max).put("avg", Math.round((double) sum / n)).put("low", calmest(bins));
+            if (sN > 0) o.put("sleepMin", sMin).put("sleepAvg", Math.round((double) sSum / sN)).put("sleepLow", calmest(sleepBins));
             if (rest > 0) o.put("rest", rest);
             return o;
         }

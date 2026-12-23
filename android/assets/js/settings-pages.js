@@ -110,7 +110,10 @@ function renderHealthSet(el) {
       <span>${d.lastSync ? `Last sync ${esc(fmtAgo(d.lastSync))}` : "Not synced yet"}</span></div>
       ${!ok || pastOnly ? `<button class="pri" id="hcConnect">${ok ? "Allow past data" : "Allow access"}</button>` : ""}</div>` +
     `<div class="card"><h2>Reads</h2><div class="small mute" style="line-height:1.5">Steps, sleep, heart rate and workouts (Samsung Health), nutrition (MacroFactor). Only reads: nothing is written, and nothing leaves the phone.</div>
-      <div class="row" style="margin-top:12px"><button class="sec" id="hcResync">Sync everything again</button><button class="sec" id="hcSettings">Health Connect settings</button></div></div>`;
+      <div class="row" style="margin-top:12px"><button class="sec" id="hcResync">Sync everything again</button><button class="sec" id="hcSettings">Health Connect settings</button></div></div>` +
+    `<div id="stepsFrom">${stepsFromCard()}</div>`;
+  if (ok) Bridge.stepSources();
+  bindStepsFrom(el);
   const c = $("#hcConnect", el);
   if (c) c.addEventListener("click", () => Bridge.connect());
   $("#hcSettings", el).addEventListener("click", () => Bridge.openHealthSettings());

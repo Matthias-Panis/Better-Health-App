@@ -60,15 +60,22 @@ const Bridge = {
 
   openHealthSettings() { if (inApp) window.Android.hcOpenSettings(); },
 
-  /** Asks for data since `sinceMs` (heart rate since `heartSinceMs`); the answer arrives in window.onHealthData. */
-  sync(sinceMs, heartSinceMs) {
-    if (inApp) window.Android.hcSync(sinceMs, heartSinceMs);
-    else setTimeout(() => window.onHealthData(Sample.data()), 300);
+  /** Asks for data since `sinceMs` (heart rate since `heartSinceMs`, steps since `stepsSinceMs`); the answer arrives in window.onHealthData. */
+  sync(sinceMs, heartSinceMs, stepsSinceMs) {
+    const stepSource = Store.settings.stepSource;
+    if (inApp) window.Android.hcSync(sinceMs, heartSinceMs, stepsSinceMs, stepSource);
+    else setTimeout(() => window.onHealthData({ ...Sample.data(), stepSource }), 300);
   },
 
   /** All steps before `untilMs`, per day; the answer arrives in window.onStepsHistory. */
   stepsHistory(untilMs) {
-    if (inApp && window.Android.hcStepsHistory) window.Android.hcStepsHistory(untilMs);
+    if (inApp && window.Android.hcStepsHistory) window.Android.hcStepsHistory(untilMs, Store.settings.stepSource);
+  },
+
+  /** The apps that wrote steps; the answer arrives in window.onStepSources (steps-from.js). */
+  stepSources() {
+    if (inApp) window.Android.hcStepSources();
+    else setTimeout(() => window.onStepSources({ "com.sec.android.app.shealth": { yesterday: 12480 }, "com.android.healthconnect.phone": { yesterday: 9120 } }), 100);
   },
 
   /** Samples for one session; the answer arrives in window.onSessionDetail. */

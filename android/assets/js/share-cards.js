@@ -57,9 +57,9 @@ function homeSleepTile(s, today) {
 }
 
 function homeHeartTile(s, today) {
-  const days = heartDays(), date = days[days.length - 1], d = date ? Store.data.heart[date] : null, rest = restingOf(d);
-  return { color: s.c.heart, label: "Resting heart rate", value: rest ? String(rest) : "–", unit: rest ? "bpm" : "",
-    sub: !d ? "No heart rate yet" : date === today ? (d.avg ? `Average ${Math.round(d.avg)} bpm` : "Today") : fmtDay(date) };
+  const days = heartDays(), date = days[days.length - 1], d = date ? Store.data.heart[date] : null, r = latestResting(today);
+  return { color: s.c.heart, label: "Resting heart rate", value: r ? String(r.bpm) : "–", unit: r ? "bpm" : "",
+    sub: !d ? "No heart rate yet" : r && r.date !== date ? capFirst(fmtRelDay(r.date)) : date === today ? (d.avg ? `Average ${Math.round(d.avg)} bpm` : "Today") : fmtDay(date) };
 }
 
 /** The latest workout, from today or yesterday. */
